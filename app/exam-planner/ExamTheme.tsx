@@ -2,6 +2,7 @@
 
 import {createContext,useState,useEffect} from "react";
 import {flushSync} from "react-dom";
+import {readTheme,saveTheme} from "@/lib/theme";
 import {Icon} from "../habit-tracker/Icon";
 import ui from "./exam.module.css";
 
@@ -10,15 +11,13 @@ export const Scheme=createContext<"light"|"dark">("light");
 export function usePlannerTheme(){
   const [theme,setTheme]=useState<"light"|"dark">("light");
   useEffect(()=>{
-    try{
-      if((localStorage.getItem("ht-theme")||localStorage.getItem("lifestack-theme"))==="dark")setTheme("dark");
-    }catch{}
+    setTheme(readTheme());
   },[]);
   function toggleTheme(){
     const next=theme==="light"?"dark":"light";
     const apply=()=>{
       setTheme(next);
-      try{localStorage.setItem("ht-theme",next)}catch{}
+      saveTheme(next);
     };
     if(document.startViewTransition&&!document.documentElement.dataset.lowPower&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
       document.startViewTransition(()=>flushSync(apply));

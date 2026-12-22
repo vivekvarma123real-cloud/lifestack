@@ -25,7 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           (function() {
             try {
               if (navigator.deviceMemory <= 2 || navigator.hardwareConcurrency <= 2) document.documentElement.dataset.lowPower = 'true';
-              var saved = localStorage.getItem('lifestack-theme') || 'light';
+              var saved = localStorage.getItem('ht-theme') || localStorage.getItem('lifestack-theme') || 'light';
               if (saved === 'dark') { 
                 document.documentElement.classList.add('dark-theme'); 
                 document.documentElement.removeAttribute('data-theme');

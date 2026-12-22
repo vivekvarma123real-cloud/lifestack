@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
+import { applyTheme, readTheme, saveTheme } from "@/lib/theme";
 import { usePathname } from "next/navigation";
 
 export default function ThemeToggle() {
@@ -8,35 +9,22 @@ export default function ThemeToggle() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [mounted, setMounted] = useState(false);
 
-  useEffect(() => {
-    const saved = localStorage.getItem("lifestack-theme") || "light";
-    setTheme(saved as "light" | "dark");
-    if (saved === "dark") {
-      document.documentElement.classList.add("dark-theme");
-      document.documentElement.removeAttribute("data-theme");
-    } else {
-      document.documentElement.classList.remove("dark-theme");
-      document.documentElement.setAttribute("data-theme", "light");
-    }
+  useLayoutEffect(() => {
+    const saved = readTheme();
+    applyTheme(saved);
+    setTheme(saved);
     setMounted(true);
-  }, []);
+  }, [pathname]);
 
   const toggleTheme = () => {
     const next = theme === "light" ? "dark" : "light";
+    saveTheme(next);
     setTheme(next);
-    localStorage.setItem("lifestack-theme", next);
-    if (next === "dark") {
-      document.documentElement.classList.add("dark-theme");
-      document.documentElement.removeAttribute("data-theme");
-    } else {
-      document.documentElement.classList.remove("dark-theme");
-      document.documentElement.setAttribute("data-theme", "light");
-    }
   };
 
   if (!mounted) return null;
 
-  // Hide on landing page and choose-system page (no theme switching on those pages)
+  // These pages render their own theme controls.
   if (pathname === "/" || pathname === "/choose") return null;
 
   return (
