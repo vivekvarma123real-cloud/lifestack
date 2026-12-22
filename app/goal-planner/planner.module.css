@@ -25,7 +25,7 @@
 }
 @keyframes themeIn{from{opacity:0}to{opacity:1}}
 .page button:active:not(:disabled){transform:scale(.98)}
-.page button.primary,.page button.primary:hover{
+.page button.primary{
   display:inline-flex;justify-content:center;align-items:center;gap:6px;
   background:linear-gradient(125deg,#8952fa,#662de5);
   color:white;border:1px solid #ffffff50;border-radius:13px;font-size:14px;font-weight:750;
@@ -177,7 +177,9 @@
 .banner{gap:20px;margin-bottom:clamp(17px,1.55vw,28px);align-items:stretch}
 .banner blockquote{flex:1;padding:8px 20px;gap:14px;font-size:clamp(14px,1.1vw,19px);font-style:italic;font-weight:650;border-radius:18px}
 .banner blockquote span{color:#a976ff;font:bold 46px/30px Georgia,serif;height:29px;padding-top:6px}
-.page .banner .primary{font-size:clamp(15px,1.1vw,19px);border-radius:17px;padding:11px clamp(20px,2.1vw,40px)}
+.page .banner .primary{font-size:clamp(15px,1.1vw,19px);border-radius:17px;padding:11px clamp(20px,2.1vw,40px);transition:filter .16s ease}
+.page .banner button.primary:hover:not(:disabled){transform:none;filter:brightness(1.06)}
+.page .banner button.primary:active:not(:disabled){transform:none;filter:brightness(.94)}
 .banner .primary svg{width:23px;height:23px}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.25vw,25px);align-items:start}
 .card{--curve:26px;min-width:0;overflow-wrap:anywhere;padding:clamp(13px,1vw,21px);background-color:color-mix(in srgb,var(--solid) 45%,transparent);transition:none}
