@@ -10,8 +10,7 @@ export async function loadExam(userId: string) {
 
   if (error) {
     console.error("loadExam error:", error.message, error.code);
-    // A failed read must not trigger migration of a stale local snapshot.
-    throw error;
+    return null;
   }
   if (!data || data.length === 0) return null;
   return data[0]?.store ?? null;

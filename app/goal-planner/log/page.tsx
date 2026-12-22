@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
@@ -31,8 +31,6 @@ function LogPageInner() {
   const [topic,setTopic]=useState("");
   const [mood,setMood]=useState<"great"|"okay"|"tough">("okay");
   const [saved,setSaved]=useState(false);
-  const savedTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
-  useEffect(()=>()=>{if(savedTimer.current)clearTimeout(savedTimer.current)},[]);
   const [hoverDay,setHoverDay]=useState<string|null>(null);
 
   useEffect(()=>{
@@ -64,32 +62,19 @@ function LogPageInner() {
     const newLog:DailyLog={id:todayLog?.id||uid(),date:tk,dateLabel:tl,hours:HOUR_CATS.includes(goal.category)?parseFloat(hours)||0:undefined,topic:topic.trim(),mood};
     const updatedLogs=todayLog?goal.logs.map(l=>l.id===todayLog.id?newLog:l):[newLog,...goal.logs];
     saveToStorage({...goal,logs:updatedLogs});
-    setSaved(true);
-    if(savedTimer.current)clearTimeout(savedTimer.current);
-    savedTimer.current=setTimeout(()=>setSaved(false),2000);
+    setSaved(true);setTimeout(()=>setSaved(false),2000);
   };
   const deleteLog=(id:string)=>{if(!goal)return;saveToStorage({...goal,logs:goal.logs.filter(l=>l.id!==id)});};
-
-  const entries=goal?.logs;
-  const {byDate,sorted,totalHours,best}=useMemo(()=>{
-    const byDate=new Map<string,DailyLog>();
-    let totalHours=0, best=0;
-    for(const log of entries??[]){
-      if(!byDate.has(log.date))byDate.set(log.date,log);
-      totalHours+=log.hours||0;
-      best=Math.max(best,log.hours||0);
-    }
-    const sorted=[...(entries??[])].sort((a,b)=>b.date.localeCompare(a.date));
-    return {byDate,sorted,totalHours,best};
-  },[entries]);
 
   if(!goal)return <div style={{minHeight:"100vh",background:"#000",display:"flex",alignItems:"center",justifyContent:"center"}}><span style={{fontFamily:"'Poppins',sans-serif",color:"#444"}}>Loading...</span></div>;
 
   const isHours=HOUR_CATS.includes(goal.category);
   const logs=goal.logs||[];
   const tk=new Date().toISOString().slice(0,10);
-  const todayLog=byDate.get(tk);
-  const streak=(()=>{let s=0;const t=new Date();for(let i=0;i<365;i++){const d=new Date(t);d.setDate(d.getDate()-i);if(byDate.get(d.toISOString().slice(0,10)))s++;else break;}return s;})();
+  const todayLog=logs.find(l=>l.date===tk);
+  const totalHours=logs.reduce((s,l)=>s+(l.hours||0),0);
+  const streak=(()=>{let s=0;const t=new Date();for(let i=0;i<365;i++){const d=new Date(t);d.setDate(d.getDate()-i);if(logs.find(l=>l.date===d.toISOString().slice(0,10)))s++;else break;}return s;})();
+  const best=Math.max(...logs.map(l=>l.hours||0),0);
 
   const startDate=goal.createdAt?goal.createdAt.slice(0,10):new Date(Date.now()-30*86400000).toISOString().slice(0,10);
   const endDate=goal.deadline||new Date(Date.now()+180*86400000).toISOString().slice(0,10);
@@ -99,7 +84,7 @@ function LogPageInner() {
   const progressPct=Math.round((daysPassed/totalDays)*100);
 
   // Line chart last 30 days
-  const chartDates=allDates.slice(-30).map(d=>({date:d,hours:byDate.get(d)?.hours||0}));
+  const chartDates=allDates.slice(-30).map(d=>({date:d,hours:logs.find(l=>l.date===d)?.hours||0}));
   const maxH=Math.max(...chartDates.map(d=>d.hours),1);
   const W=600,H=130,pad=28;
   const gx=(i:number)=>pad+(i/(chartDates.length-1||1))*(W-pad*2);
@@ -116,7 +101,7 @@ function LogPageInner() {
     const dim=new Date(y,m+1,0).getDate(),fd=new Date(y,m,1).getDay();
     const days=Array.from({length:dim},(_,i)=>{
       const ds=`${y}-${String(m+1).padStart(2,"0")}-${String(i+1).padStart(2,"0")}`;
-      return {date:ds,log:byDate.get(ds),inRange:ds>=startDate&&ds<=endDate};
+      return {date:ds,log:logs.find(l=>l.date===ds),inRange:ds>=startDate&&ds<=endDate};
     });
     heatMonths.push({year:y,month:m,firstDay:fd,days});
     mc.setMonth(mc.getMonth()+1);
@@ -127,22 +112,10 @@ function LogPageInner() {
 
   return (
     <div style={{minHeight:"100vh",background:"#000",fontFamily:"'Poppins',sans-serif",paddingBottom:80}}>
-      <style>{`*{scrollbar-width:thin;scrollbar-color:#FF6A00 #111}*::-webkit-scrollbar{width:3px;height:3px}*::-webkit-scrollbar-thumb{background:#FF6A00;border-radius:2px}textarea{resize:vertical}
-        @media(max-width:800px){
-          .logHeader{flex-wrap:wrap;padding:12px 14px!important;gap:10px!important;position:static!important}
-          .logHeader>div:first-of-type{padding-right:50px}
-          .logHeader h1{white-space:normal!important;overflow-wrap:anywhere}
-          .logHeader>div:last-child{width:100%!important}
-          .logBody{padding:14px!important;gap:14px!important}
-          .logBody>div,.logOverview>div,.logFields>*{min-width:0}
-          .logBody>div:not(.logOverview),.logOverview>div:last-child{padding:16px!important}
-          .logOverview,.logFields{grid-template-columns:minmax(0,1fr)!important}
-          .logBody input,.logBody textarea{max-width:100%;min-width:0}
-          .logBody .logHeading{flex-wrap:wrap;gap:8px}
-        }`}</style>
+      <style>{`*{scrollbar-width:thin;scrollbar-color:#FF6A00 #111}*::-webkit-scrollbar{width:3px;height:3px}*::-webkit-scrollbar-thumb{background:#FF6A00;border-radius:2px}textarea{resize:vertical}`}</style>
 
       {/* ── HEADER ── */}
-      <div className="logHeader" style={{background:"#050505",borderBottom:"1px solid #1a1a1a",padding:"14px 32px",display:"flex",alignItems:"center",gap:16,position:"sticky",top:0,zIndex:50}}>
+      <div style={{background:"#050505",borderBottom:"1px solid #1a1a1a",padding:"14px 32px",display:"flex",alignItems:"center",gap:16,position:"sticky",top:0,zIndex:50}}>
         <button onClick={()=>router.push("/goal-planner")} style={{background:"none",border:"1px solid #1e1e1e",borderRadius:7,color:"#555",padding:"6px 14px",cursor:"pointer",fontFamily:"'Poppins',sans-serif",fontSize:"0.72rem",fontWeight:600,transition:"all 0.18s",flexShrink:0}}
           onMouseEnter={e=>{(e.currentTarget as HTMLElement).style.borderColor="#FF6A00";(e.currentTarget as HTMLElement).style.color="#FF6A00";}}
           onMouseLeave={e=>{(e.currentTarget as HTMLElement).style.borderColor="#1e1e1e";(e.currentTarget as HTMLElement).style.color="#555";}}
@@ -163,10 +136,10 @@ function LogPageInner() {
         </div>
       </div>
 
-      <div className="logBody" style={{padding:"24px 32px",display:"flex",flexDirection:"column",gap:20}}>
+      <div style={{padding:"24px 32px",display:"flex",flexDirection:"column",gap:20}}>
 
         {/* ── ROW 1: STATS + LINE CHART ── */}
-        <div className="logOverview" style={{display:"grid",gridTemplateColumns:"260px 1fr",gap:16}}>
+        <div style={{display:"grid",gridTemplateColumns:"260px 1fr",gap:16}}>
           {/* Stats */}
           <div style={{display:"grid",gridTemplateRows:"1fr 1fr 1fr",gap:10}}>
             {(isHours?[
@@ -189,7 +162,7 @@ function LogPageInner() {
 
           {/* Line chart */}
           <div style={{background:"#0d0d0d",border:"1px solid #1a1a1a",borderRadius:14,padding:"20px 24px"}}>
-            <div className="logHeading" style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16}}>
+            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16}}>
               <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.65rem",fontWeight:700,color:"#444",letterSpacing:"0.12em",textTransform:"uppercase"}}>{isHours?"Hours Studied — Last 30 Days":"Activity — Last 30 Days"}</span>
               <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.72rem",fontWeight:700,background:GRAD_TEXT,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}}>{isHours?`${totalHours}h total`:`${logs.length} entries`}</span>
             </div>
@@ -241,7 +214,7 @@ function LogPageInner() {
             </div>
             <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.68rem",color:"#333",fontWeight:500}}>{logs.length} total entries</span>
           </div>
-          <div className="logFields" style={{display:"grid",gridTemplateColumns:isHours?"140px 1fr 200px":"1fr 200px",gap:16,alignItems:"start"}}>
+          <div style={{display:"grid",gridTemplateColumns:isHours?"140px 1fr 200px":"1fr 200px",gap:16,alignItems:"start"}}>
             {isHours&&(
               <div>
                 <label style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.6rem",fontWeight:700,color:"#555",letterSpacing:"0.1em",textTransform:"uppercase",display:"block",marginBottom:7}}>Hours Studied</label>
@@ -295,7 +268,7 @@ function LogPageInner() {
 
         {/* ── ROW 3: HEATMAP ── */}
         <div style={{background:"#0d0d0d",border:"1px solid #1a1a1a",borderRadius:14,padding:"22px 28px"}}>
-          <div className="logHeading" style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16}}>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16}}>
             <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.65rem",fontWeight:700,color:"#444",letterSpacing:"0.12em",textTransform:"uppercase"}}>Progress Heatmap — Entire Goal Period</span>
             <div style={{display:"flex",alignItems:"center",gap:6}}>
               <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.58rem",color:"#333"}}>Less</span>
@@ -344,8 +317,8 @@ function LogPageInner() {
         {logs.length>0&&(
           <div style={{background:"#0d0d0d",border:"1px solid #1a1a1a",borderRadius:14,padding:"22px 28px"}}>
             <div style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.65rem",fontWeight:700,color:"#444",letterSpacing:"0.12em",textTransform:"uppercase",marginBottom:16}}>All Entries · {logs.length}</div>
-            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(320px,100%),1fr))",gap:10}}>
-              {sorted.map(log=>(
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(320px,1fr))",gap:10}}>
+              {[...logs].sort((a,b)=>b.date.localeCompare(a.date)).map(log=>(
                 <div key={log.id} style={{display:"flex",gap:14,background:"#111",border:"1px solid #1a1a1a",borderRadius:10,padding:"12px 16px",borderLeft:`3px solid ${moodColors[log.mood]}`,position:"relative"}}>
                   <div style={{flexShrink:0,textAlign:"center",minWidth:46}}>
                     <div style={{fontFamily:"'Poppins',sans-serif",fontWeight:700,fontSize:"0.78rem",color:"#fff"}}>{log.dateLabel}</div>

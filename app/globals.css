@@ -845,31 +845,37 @@ video {
   }
 }
 
-@font-face {
-  font-family: "Inter";
-  src: url("./landing-font/inter-latin-wght-normal.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: swap;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
-    scroll-behavior: auto !important;
+/* ── Winter Arc Animations ─────────────────────────────────────────────────── */
+@keyframes snowfall {
+  0% {
+    transform: translateY(-10px) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: translateY(60px) rotate(360deg);
+    opacity: 0;
   }
 }
 
-html[data-low-power] * {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+.winter-snowflake {
+  animation: snowfall 4s linear infinite;
+  color: rgba(255, 255, 255, 0.4);
 }
-@media (update: slow), (prefers-reduced-transparency: reduce) {
-  * {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
+
+@keyframes winter-pulse {
+  0%, 100% {
+    box-shadow: 0 4px 20px rgba(102, 126, 234, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.05);
   }
+  50% {
+    box-shadow: 0 4px 30px rgba(102, 126, 234, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+}
+
+.winter-arc-banner {
+  animation: winter-pulse 3s ease-in-out infinite;
 }
 
 
@@ -1098,13 +1104,4 @@ html[data-low-power] * {
     width: 100% !important;
     justify-content: space-between !important;
   }
-}
-
-/* Keep controls readable on touch screens without triggering focus zoom. */
-@media (pointer:coarse) and (max-width:1024px) {
-  body :is(input:not([type="checkbox"],[type="radio"],[type="range"]), textarea, select, [contenteditable="true"]) {
-    font-size:16px !important;
-    scroll-margin-block:72px;
-  }
-  dialog {max-width:96vw;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain}
 }

@@ -14,31 +14,18 @@ export type DbDailyLog = {
 };
 
 // ── Goals ──────────────────────────────────────────────────────────────────
-function groupByGoal<T extends {goal_id:string}>(rows:T[]|null) {
-  const groups=new Map<string,T[]>();
-  for(const row of rows??[]) {
-    const group=groups.get(row.goal_id);
-    if(group)group.push(row);else groups.set(row.goal_id,[row]);
-  }
-  return groups;
-}
-
 export async function fetchGoals(userId: string) {
-  const [{data:goals},{data:milestones},{data:logs}]=await Promise.all([
-    supabase.from("goals").select("*").eq("user_id",userId).order("created_at",{ascending:false}),
-    supabase.from("milestones").select("*").eq("user_id",userId).order("position"),
-    supabase.from("daily_logs").select("*").eq("user_id",userId),
-  ]);
-  const stepsByGoal=groupByGoal<DbMilestone>(milestones);
-  const logsByGoal=groupByGoal<DbDailyLog>(logs);
+  const { data: goals } = await supabase.from("goals").select("*").eq("user_id", userId).order("created_at", { ascending: false });
+  const { data: milestones } = await supabase.from("milestones").select("*").eq("user_id", userId).order("position");
+  const { data: logs } = await supabase.from("daily_logs").select("*").eq("user_id", userId);
 
   return (goals || []).map((g: DbGoal) => ({
     id: g.id, title: g.title, category: g.category, deadline: g.deadline,
     why: g.why, priority: g.priority, collapsed: g.collapsed, createdAt: g.created_at,
-    milestones: (stepsByGoal.get(g.id)??[]).map((m: DbMilestone) => ({
+    milestones: (milestones || []).filter((m: DbMilestone) => m.goal_id === g.id).map((m: DbMilestone) => ({
       id: m.id, text: m.text, done: m.done, doneAt: m.done_at,
     })),
-    logs: (logsByGoal.get(g.id)??[]).map((l: DbDailyLog) => ({
+    logs: (logs || []).filter((l: DbDailyLog) => l.goal_id === g.id).map((l: DbDailyLog) => ({
       id: l.id, date: l.date, dateLabel: l.date_label, hours: l.hours, topic: l.topic, mood: l.mood,
     })),
   }));

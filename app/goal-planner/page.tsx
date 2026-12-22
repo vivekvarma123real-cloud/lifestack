@@ -1,13 +1,6 @@
 "use client";
 
-import {useModuleReady} from "../../components/ModuleLink";
-import { Select, Dropdown } from "@/components/Dropdown";
-import { useSystemSidebar } from "../habit-tracker/useSystemSidebar";
-import { Icon } from "../habit-tracker/Icon";
-import s from "../habit-tracker/tracker.module.css";
-import p from "./planner.module.css";
 import React from "react";
-import { flushSync } from "react-dom";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { fetchGoals, upsertGoal, deleteGoalDb, upsertMilestones, upsertLog, deleteLogDb } from "@/lib/goalsDb";
@@ -58,6 +51,8 @@ const CATEGORIES = [
   { label:"Personal"     },
   { label:"Other"        },
 ];
+const GRAD = "linear-gradient(135deg, #FF6A00, #ff9a3c)";
+const GRAD2 = "linear-gradient(135deg, #FF6A00 0%, #ff4500 100%)";
 const uid = () => Math.random().toString(36).slice(2,9);
 const goalPct = (g: Goal) => !g.milestones.length ? 0 : Math.round(g.milestones.filter(m=>m.done).length/g.milestones.length*100);
 
@@ -76,21 +71,20 @@ const deadlineLabel = (d: number | null) => {
   return { text:`${d}d left`, color:"#888" };
 };
 
+// Confetti burst
 function Confetti({ onDone }: { onDone: ()=>void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(()=>{
     const canvas = ref.current; if (!canvas) return;
-    if(window.matchMedia("(prefers-reduced-motion: reduce)").matches){onDone();return;}
     const ctx = canvas.getContext("2d")!;
     canvas.width = window.innerWidth; canvas.height = window.innerHeight;
     const pieces = Array.from({length:120},()=>({
       x: Math.random()*canvas.width, y: Math.random()*canvas.height-canvas.height,
       r: Math.random()*6+3, d: Math.random()*120,
-      color: ["#773cff","#a78bfa","#fff","#9874fa","#ddd6fe"][Math.floor(Math.random()*5)],
+      color: ["#FF6A00","#ff9a3c","#fff","#ff4500","#ffcc00"][Math.floor(Math.random()*5)],
       tilt: Math.random()*10-10, tiltAngle:0, tiltSpeed: Math.random()*0.1+0.05,
     }));
     let frame = 0;
-    let animation=0;
     const draw = () => {
       ctx.clearRect(0,0,canvas.width,canvas.height);
       pieces.forEach(p=>{
@@ -100,123 +94,130 @@ function Confetti({ onDone }: { onDone: ()=>void }) {
         ctx.stroke();
       });
       frame++;
-      if (frame < 200) animation=requestAnimationFrame(draw); else onDone();
+      if (frame < 200) requestAnimationFrame(draw); else onDone();
     };
     draw();
-    return ()=>cancelAnimationFrame(animation);
   },[onDone]);
   return <canvas ref={ref} style={{ position:"fixed",inset:0,zIndex:999,pointerEvents:"none" }}/>;
 }
 
-type Scheme="light"|"dark";
-const SchemeContext=React.createContext<Scheme>("light");
-const Confirm=React.createContext<(item:string,action:()=>void)=>void>(()=>{});
-const Notify=React.createContext<(text:string)=>void>(()=>{});
-
-function Dialog({title,close,children}:{title:string;close:()=>void;children:React.ReactNode}){
-  const ref=useRef<HTMLDialogElement>(null);
-  const id=React.useId();
-  useEffect(()=>{
-    const el=ref.current!;
-    el.showModal();
-    el.querySelector<HTMLElement>("[data-first]")?.focus();
-    return ()=>el.close();
-  },[]);
-  return <dialog className={p.dialog} ref={ref} aria-labelledby={id} onCancel={close}
-    onClick={e=>{if(e.target===e.currentTarget)close()}}>
-    <div>
-      <header><h2 id={id}>{title}</h2><button aria-label="Close" onClick={close}><Icon name="X"/></button></header>
-      {children}
-    </div>
-  </dialog>;
-}
-
-function Ring({value}:{value:number}){
-  return <span className={p.ring}>
-    <svg viewBox="0 0 48 48" aria-hidden="true">
-      <circle cx="24" cy="24" r="20" stroke="var(--track)"/>
-      <circle cx="24" cy="24" r="20" stroke="currentColor" pathLength="100" strokeDasharray="100"
-        strokeLinecap="round" strokeDashoffset={100-value} opacity={value?1:0}/>
+// Radar / balance chart
+function RadarChart({ goals }: { goals: Goal[] }) {
+  const size=200, cx=100, cy=100, r=58, n=CATEGORIES.length;
+  const labels = ["Finance","Health","Learning","Career","Spiritual","Relation","Personal","Other"];
+  const pcts = CATEGORIES.map(c=>{
+    const cg = goals.filter(g=>g.category===c.label);
+    return cg.length ? Math.round(cg.reduce((s,g)=>s+goalPct(g),0)/cg.length)/100 : 0;
+  });
+  const angle = (i:number) => (i/n)*Math.PI*2 - Math.PI/2;
+  const pt = (i:number, ratio:number) => ({
+    x: cx + Math.cos(angle(i))*r*ratio,
+    y: cy + Math.sin(angle(i))*r*ratio,
+  });
+  const gridPts = (ratio:number) => CATEGORIES.map((_,i)=>pt(i,ratio)).map(p=>`${p.x},${p.y}`).join(" ");
+  const dataPts = pcts.map((p,i)=>pt(i,Math.max(p,0.06))).map(p=>`${p.x},${p.y}`).join(" ");
+  return (
+    <svg width={size} height={size} viewBox={`-10 -10 ${size+20} ${size+20}`}>
+      <defs>
+        <radialGradient id="radarFill" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#FF6A00" stopOpacity="0.35"/>
+          <stop offset="100%" stopColor="#FF6A00" stopOpacity="0.08"/>
+        </radialGradient>
+      </defs>
+      {/* Grid rings */}
+      {[0.25,0.5,0.75,1].map(r2=>(
+        <polygon key={r2} points={gridPts(r2)} fill="none"
+          stroke={r2===1?"rgba(255,255,255,0.2)":"rgba(255,255,255,0.1)"}
+          strokeWidth={r2===1?"1.5":"1"}/>
+      ))}
+      {/* Spokes */}
+      {CATEGORIES.map((_,i)=>{
+        const p=pt(i,1);
+        return <line key={i} x1={cx} y1={cy} x2={p.x} y2={p.y}
+          stroke="rgba(255,255,255,0.15)" strokeWidth="1"/>;
+      })}
+      {/* Data polygon */}
+      <polygon points={dataPts} fill="url(#radarFill)" stroke="#FF6A00" strokeWidth="2"
+        style={{filter:"drop-shadow(0 0 6px rgba(255,106,0,0.4))"}}/>
+      {/* Data dots */}
+      {pcts.map((p,i)=>{
+        const dp=pt(i,Math.max(p,0.06));
+        return <circle key={i} cx={dp.x} cy={dp.y} r={p>0?4:2.5}
+          fill={p>0?"#FF6A00":"#333"}
+          stroke={p>0?"#ff9a3c":"#444"} strokeWidth="1"
+          style={{filter:p>0?"drop-shadow(0 0 4px rgba(255,106,0,0.9))":"none"}}/>;
+      })}
+      {/* Labels */}
+      {labels.map((lbl,i)=>{
+        const lp=pt(i,1.42);
+        return <text key={i} x={lp.x} y={lp.y} textAnchor="middle" dominantBaseline="middle"
+          fontSize="8.5" fill="rgba(255,255,255,0.6)" fontFamily="Poppins,sans-serif"
+          fontWeight="600">{lbl}</text>;
+      })}
     </svg>
-    {value}%
-  </span>;
+  );
 }
 
-function Bar({value}:{value:number}){
-  return <div className={p.bar}><div style={{transform:"scaleX("+value/100+")"}}/></div>;
-}
-
-const Areas=React.memo(function Areas({goals,filter,select}:{goals:Goal[];filter:string;select:(label:string)=>void}){
-  const [hover,setHover]=useState<number|null>(null);
-  const data=React.useMemo(()=>CATEGORIES.map(({label})=>{
-    const values=goals.filter(g=>g.category===label).map(goalPct);
-    const pct=values.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length):0;
-    return {label,pct,total:values.length,done:values.filter(v=>v===100).length};
-  }),[goals]);
-  const point=(i:number,r:number)=>[123+Math.sin(i*Math.PI/4)*r,86-Math.cos(i*Math.PI/4)*r];
-  const polygon=(r:number)=>data.map((_,i)=>point(i,r).join(",")).join(" ");
-  const active=hover===null?null:data[hover];
-  return <section className={p.areas} aria-label="Life Areas">
-    <div className={p.radar}>
-      <h2><Icon name="ChartColumn"/>Life Areas</h2>
-      <svg viewBox="0 0 246 172" role="img" aria-label="Average goal completion by life area">
-        {[14,28,42,56].map(r=><polygon key={r} points={polygon(r)} stroke="var(--line)" fill="none"/>)}
-        {data.map(({label},i)=><line key={label} x1="123" y1="86" x2={point(i,56)[0]} y2={point(i,56)[1]} stroke="var(--line)"/>)}
-        <polygon points={data.map(({pct},i)=>point(i,pct*.56).join(",")).join(" ")} fill="#9762ff50" stroke="var(--accent)" strokeWidth="2"/>
-        {data.map(({label,pct},i)=>{
-          const [x,y]=point(i,71);
-          const [cx,cy]=point(i,pct*.56);
-          return <g key={label} onMouseEnter={()=>setHover(i)} onMouseLeave={()=>setHover(null)} onClick={()=>select(label)}>
-            <circle cx={cx} cy={cy} r={hover===i?5:3} fill="var(--accent)"/>
-            <path d={"M123 86 L"+point(i-.5,64).join(" ")+" L"+point(i+.5,64).join(" ")+" Z"} fill="transparent"/>
-            <text x={x} y={y+4} fill={filter===label||hover===i?"var(--accent)":"var(--soft)"} textAnchor="middle">{label}</text>
-          </g>;
-        })}
-      </svg>
-      {active&&<output>{active.label} · {active.pct}%</output>}
+// Milestone row with timeline
+function MilestoneRow({ m, index, total, onToggle, onDelete }: {
+  m: Milestone; index: number; total: number; onToggle:()=>void; onDelete:()=>void;
+}) {
+  const isLast = index === total-1;
+  return (
+    <div style={{ display:"flex", gap:0, position:"relative" }}>
+      <div style={{ display:"flex",flexDirection:"column",alignItems:"center",width:32,flexShrink:0 }}>
+        <div onClick={onToggle} style={{
+          width:26,height:26,borderRadius:"50%",flexShrink:0,
+          border:`2px solid ${m.done?"#FF6A00":"#333"}`,
+          background: m.done ? GRAD : "#0a0a0a",
+          display:"flex",alignItems:"center",justifyContent:"center",
+          cursor:"pointer",transition:"all 0.2s",
+          boxShadow: m.done?"0 0 10px rgba(255,106,0,0.5)":"none",
+          zIndex:1,position:"relative",
+        }}>
+          {m.done
+            ? <span style={{color:"#fff",fontSize:"0.7rem",fontWeight:800,lineHeight:1}}>✓</span>
+            : <span style={{color:"#666",fontSize:"0.65rem",fontWeight:700,lineHeight:1}}>{index+1}</span>
+          }
+        </div>
+        {!isLast&&<div style={{width:2,flex:1,minHeight:14,background:m.done?"#FF6A00":"#2a2a2a",transition:"background 0.3s",margin:"2px 0"}}/>}
+      </div>
+      <div style={{ flex:1,paddingLeft:10,paddingBottom:isLast?0:14,paddingTop:3 }}>
+        <div style={{ display:"flex",alignItems:"center",gap:6 }}>
+          <span style={{
+            fontFamily:"'Poppins',sans-serif",fontSize:"0.82rem",
+            fontWeight:m.done?400:500,
+            color:m.done?"#666":"#f0f0f0",
+            textDecoration:m.done?"line-through":"none",
+            flex:1,transition:"all 0.2s",
+          }}>{m.text}</span>
+          {m.done && m.doneAt && (
+            <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.58rem",color:"#555"}}>{m.doneAt}</span>
+          )}
+          <button onClick={onDelete} style={{background:"none",border:"none",cursor:"pointer",color:"#444",fontSize:"0.6rem",opacity:0,transition:"opacity 0.15s",padding:"0 2px"}}
+            onMouseEnter={e=>(e.currentTarget as HTMLElement).style.opacity="1"}
+            onMouseLeave={e=>(e.currentTarget as HTMLElement).style.opacity="0"}
+          >✕</button>
+        </div>
+      </div>
     </div>
-    <button className={p.all} aria-pressed={filter==="All"} onClick={()=>select("All")}>
-      <Icon name="Target"/>All Goals <b>{goals.length}</b><Icon name="ChevronRight"/>
-    </button>
-      <div className={p.filters}>{data.map(({label,pct,done,total},i)=>
-        <button key={label} aria-pressed={filter===label} onClick={()=>select(label)}
-          onMouseEnter={()=>setHover(i)} onMouseLeave={()=>setHover(null)} onFocus={()=>setHover(i)} onBlur={()=>setHover(null)}>
-          {CAT_ICONS[label]}<span>{label}</span><small title={done+" of "+total+" completed · "+pct+"% progress"}>{total}</small>
-        </button>)}</div>
-  </section>;
-});
-
-function useLogIndex(entries:DailyLog[]|undefined) {
-  return React.useMemo(()=>{
-    const byDate=new Map<string,DailyLog>();
-    const byMonth=new Map<string,DailyLog[]>();
-    for(const log of entries??[]) {
-      if(!byDate.has(log.date))byDate.set(log.date,log);
-      const month=log.date.slice(0,7);
-      const group=byMonth.get(month);
-      if(group)group.push(log);else byMonth.set(month,[log]);
-    }
-    return {byDate,byMonth};
-  },[entries]);
+  );
 }
 
+
+// ─── Daily Log Panel ──────────────────────────────────────────────────────────
 function DailyLogPanel({ goal, onUpdate }: { goal: Goal; onUpdate:(g:Goal)=>void }) {
   const isHours = logType(goal.category) === "hours";
   const logs = goal.logs || [];
-  const {byDate}=useLogIndex(goal.logs);
   const todayKey = new Date().toISOString().slice(0,10);
   const todayLabel = new Date().toLocaleDateString("en-GB",{day:"numeric",month:"short"});
-  const todayLog = byDate.get(todayKey);
+  const todayLog = logs.find(l=>l.date===todayKey);
 
   const [hours, setHours] = useState(todayLog?.hours?.toString()||"");
   const [topic, setTopic] = useState(todayLog?.topic||"");
   const [mood, setMood] = useState<"great"|"okay"|"tough">(todayLog?.mood||"okay");
   const [saved, setSaved] = useState(false);
-  const savedTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
-  useEffect(()=>()=>{if(savedTimer.current)clearTimeout(savedTimer.current)},[]);
 
-  const ask=React.useContext(Confirm);
-  const notify=React.useContext(Notify);
   const saveLog = () => {
     if (!topic.trim()) return;
     const newLog: DailyLog = {
@@ -229,9 +230,11 @@ function DailyLogPanel({ goal, onUpdate }: { goal: Goal; onUpdate:(g:Goal)=>void
       ? logs.map(l=>l.id===todayLog.id?newLog:l)
       : [newLog, ...logs];
     onUpdate({...goal, logs: updatedLogs});
-    notify("Journal entry saved");
-    setSaved(true); if(savedTimer.current)clearTimeout(savedTimer.current); savedTimer.current=setTimeout(()=>setSaved(false),1800);
+    setSaved(true); setTimeout(()=>setSaved(false),1800);
   };
+
+  const deleteLog = (id: string) => onUpdate({...goal, logs: logs.filter(l=>l.id!==id)});
+
   // Stats
   const totalHours = logs.reduce((s,l)=>s+(l.hours||0),0);
   const streak = (()=>{
@@ -239,12 +242,13 @@ function DailyLogPanel({ goal, onUpdate }: { goal: Goal; onUpdate:(g:Goal)=>void
     for(let i=0;i<30;i++){
       const d=new Date(today); d.setDate(d.getDate()-i);
       const key=d.toISOString().slice(0,10);
-      if(byDate.get(key)) s++; else break;
+      if(logs.find(l=>l.date===key)) s++; else break;
     }
     return s;
   })();
 
   // Current week Mon→Sun
+  const [hoveredPoint, setHoveredPoint] = useState<number|null>(null);
   const today = new Date();
   const dayOfWeek = today.getDay(); // 0=Sun
   const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
@@ -252,7 +256,7 @@ function DailyLogPanel({ goal, onUpdate }: { goal: Goal; onUpdate:(g:Goal)=>void
   const weekDays = Array.from({length:7},(_,i)=>{
     const d = new Date(monday); d.setDate(monday.getDate()+i);
     const key = d.toISOString().slice(0,10);
-    const log = byDate.get(key);
+    const log = logs.find(l=>l.date===key);
     return {
       key, date:d.getDate(),
       label:d.toLocaleDateString("en-GB",{weekday:"short"}).slice(0,2),
@@ -260,60 +264,171 @@ function DailyLogPanel({ goal, onUpdate }: { goal: Goal; onUpdate:(g:Goal)=>void
       hours:log?.hours||0, log, isToday:key===todayKey,
     };
   });
-  return <div className={p.panel}>
-    <div className={p.metrics}>
-      {isHours&&<span><b>{totalHours}h</b> Total</span>}
-      <span><b>{streak}</b> Streak</span><span><b>{logs.length}</b> Entries</span>
+  const maxH = Math.max(...weekDays.map(d=>d.hours),1);
+  // SVG line chart coords
+  const LW=460,LH=70,LP=10;
+  const lx=(i:number)=>LP+(i/6)*(LW-LP*2);
+  const ly=(h:number)=>LH-LP-(h/maxH)*(LH-LP*2);
+  const linePts=weekDays.map((d,i)=>`${lx(i)},${ly(d.hours)}`).join(" ");
+  const areaPts=`${lx(0)},${LH-LP} ${linePts} ${lx(6)},${LH-LP}`;
+
+  const moodColors = { great:"#4ade80", okay:"#FF6A00", tough:"#f87171" };
+  const moodEmoji  = { great:"😤", okay:"🙂", tough:"😓" };
+
+  const inp: React.CSSProperties = {
+    background:"#111",border:"1px solid #222",borderRadius:7,color:"#e0e0e0",
+    padding:"7px 11px",fontFamily:"'Poppins',sans-serif",fontSize:"0.78rem",
+    outline:"none",transition:"border-color 0.18s",width:"100%",boxSizing:"border-box",
+  };
+
+  return (
+    <div>
+      {/* Stats row */}
+      {logs.length>0 && (
+        <div style={{display:"flex",gap:12,marginBottom:14}}>
+          {isHours && (
+            <div style={{background:"#111",border:"1px solid #1e1e1e",borderRadius:8,padding:"8px 14px",flex:1,textAlign:"center"}}>
+              <div style={{fontFamily:"'Poppins',sans-serif",fontWeight:800,fontSize:"1.1rem",color:"#FF6A00"}}>{totalHours}h</div>
+              <div style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.55rem",color:"#555",textTransform:"uppercase",letterSpacing:"0.1em"}}>Total Hours</div>
+            </div>
+          )}
+          <div style={{background:"#111",border:"1px solid #1e1e1e",borderRadius:8,padding:"8px 14px",flex:1,textAlign:"center"}}>
+            <div style={{fontFamily:"'Poppins',sans-serif",fontWeight:800,fontSize:"1.1rem",color:"#FF6A00"}}>🔥 {streak}</div>
+            <div style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.55rem",color:"#555",textTransform:"uppercase",letterSpacing:"0.1em"}}>Day Streak</div>
+          </div>
+          <div style={{background:"#111",border:"1px solid #1e1e1e",borderRadius:8,padding:"8px 14px",flex:1,textAlign:"center"}}>
+            <div style={{fontFamily:"'Poppins',sans-serif",fontWeight:800,fontSize:"1.1rem",color:"#FF6A00"}}>{logs.length}</div>
+            <div style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.55rem",color:"#555",textTransform:"uppercase",letterSpacing:"0.1em"}}>Days Logged</div>
+          </div>
+        </div>
+      )}
+
+      {/* Weekly line chart */}
+      {isHours && (
+        <div style={{background:"#0d0d0d",border:"1px solid #1a1a1a",borderRadius:10,padding:"12px 14px",marginBottom:14,position:"relative"}}>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:8}}>
+            <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.58rem",fontWeight:700,color:"#444",letterSpacing:"0.1em",textTransform:"uppercase"}}>This Week</span>
+            <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.6rem",color:"#FF6A00",fontWeight:600}}>
+              {monday.toLocaleDateString("en-GB",{day:"numeric",month:"short"})} — {weekDays[6].fullLabel.split(" ").slice(1).join(" ")}
+            </span>
+          </div>
+          {/* Tooltip */}
+          {hoveredPoint!==null && weekDays[hoveredPoint] && (
+            <div style={{position:"absolute",top:8,right:10,background:"#1a1a1a",border:"1px solid rgba(255,106,0,0.4)",borderRadius:7,padding:"5px 10px",zIndex:10}}>
+              <div style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.65rem",color:"#fff",fontWeight:700}}>{weekDays[hoveredPoint].hours}h</div>
+              <div style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.55rem",color:"#888"}}>{weekDays[hoveredPoint].fullLabel}</div>
+            </div>
+          )}
+          <svg width="100%" viewBox={`0 0 ${LW} ${LH+16}`} preserveAspectRatio="xMidYMid meet" style={{overflow:"visible"}}>
+            <defs>
+              <linearGradient id={`wg${goal.id}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="#FF6A00" stopOpacity="0.3"/>
+                <stop offset="100%" stopColor="#FF6A00" stopOpacity="0.02"/>
+              </linearGradient>
+            </defs>
+            {[0,0.5,1].map(v=><line key={v} x1={LP} y1={ly(maxH*v)} x2={LW-LP} y2={ly(maxH*v)} stroke="rgba(255,255,255,0.04)" strokeWidth="1"/>)}
+            <polygon points={areaPts} fill={`url(#wg${goal.id})`}/>
+            <polyline points={linePts} fill="none" stroke="#FF6A00" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"/>
+            {weekDays.map((d,i)=>(
+              <g key={i}>
+                {/* invisible hit area */}
+                <rect x={lx(i)-14} y={0} width={28} height={LH} fill="transparent" style={{cursor:"pointer"}}
+                  onMouseEnter={()=>setHoveredPoint(i)} onMouseLeave={()=>setHoveredPoint(null)}/>
+                {/* dot */}
+                <circle cx={lx(i)} cy={ly(d.hours)} r={hoveredPoint===i?6:d.isToday?5:d.hours>0?3.5:2}
+                  fill={d.hours>0||d.isToday?"#FF6A00":"#1e1e1e"}
+                  stroke={d.isToday||hoveredPoint===i?"#fff":"transparent"} strokeWidth="1.5"
+                  style={{transition:"r 0.15s",filter:d.isToday?"drop-shadow(0 0 5px rgba(255,106,0,0.8))":"none",cursor:"pointer"}}
+                  onMouseEnter={()=>setHoveredPoint(i)} onMouseLeave={()=>setHoveredPoint(null)}/>
+                {/* x label */}
+                <text x={lx(i)} y={LH+13} textAnchor="middle" fill={d.isToday?"#FF6A00":"#333"} fontSize="8.5" fontFamily="Poppins,sans-serif" fontWeight={d.isToday?"700":"400"}>{d.label}</text>
+              </g>
+            ))}
+          </svg>
+        </div>
+      )}
+
+      {/* Today's log form */}
+      <div style={{background:"rgba(255,106,0,0.04)",border:"1px solid rgba(255,106,0,0.12)",borderRadius:10,padding:"12px 14px",marginBottom:14}}>
+        <div style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.6rem",fontWeight:700,color:"#FF6A00",letterSpacing:"0.1em",textTransform:"uppercase",marginBottom:10}}>
+          📅 Today — {todayLabel} {todayLog?"(update)":""}
+        </div>
+        <div style={{display:"flex",flexDirection:"column",gap:8}}>
+          {isHours && (
+            <div style={{display:"flex",alignItems:"center",gap:8}}>
+              <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.72rem",color:"#888",whiteSpace:"nowrap"}}>Hours:</span>
+              <input type="number" value={hours} onChange={e=>setHours(e.target.value)} placeholder="e.g. 3.5"
+                style={{...inp,width:80}} min={0} max={24} step={0.5}
+                onFocus={e=>(e.currentTarget as HTMLElement).style.borderColor="#FF6A00"}
+                onBlur={e=>(e.currentTarget as HTMLElement).style.borderColor="#222"}
+              />
+            </div>
+          )}
+          <input value={topic} onChange={e=>setTopic(e.target.value)}
+            placeholder={isHours?"What did you study / work on?":"Write your reflection for today..."}
+            style={inp}
+            onFocus={e=>(e.currentTarget as HTMLElement).style.borderColor="#FF6A00"}
+            onBlur={e=>(e.currentTarget as HTMLElement).style.borderColor="#222"}
+          />
+          <div style={{display:"flex",alignItems:"center",gap:8}}>
+            <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.72rem",color:"#888"}}>How was it?</span>
+            {(["great","okay","tough"] as const).map(m=>(
+              <button key={m} onClick={()=>setMood(m)} style={{
+                background:mood===m?`${moodColors[m]}18`:"transparent",
+                border:`1px solid ${mood===m?moodColors[m]:"#222"}`,
+                borderRadius:6,padding:"3px 10px",cursor:"pointer",
+                fontFamily:"'Poppins',sans-serif",fontSize:"0.7rem",fontWeight:600,
+                color:mood===m?moodColors[m]:"#444",transition:"all 0.18s",
+              }}>{moodEmoji[m]} {m}</button>
+            ))}
+            <button onClick={saveLog} style={{
+              marginLeft:"auto",background:saved?"rgba(74,222,128,0.15)":GRAD,
+              border:"none",borderRadius:6,color:"#fff",padding:"4px 14px",cursor:"pointer",
+              fontFamily:"'Poppins',sans-serif",fontSize:"0.72rem",fontWeight:700,transition:"all 0.2s",
+            }}>
+              {saved?"✓ Saved!":"Save"}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Past logs */}
+      {logs.filter(l=>l.date!==todayKey).slice(0,8).length>0 && (
+        <div>
+          <div style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.6rem",fontWeight:700,color:"#444",letterSpacing:"0.1em",textTransform:"uppercase",marginBottom:8}}>Past Entries</div>
+          <div style={{display:"flex",flexDirection:"column",gap:6,maxHeight:200,overflowY:"auto"}}>
+            {logs.filter(l=>l.date!==todayKey).map(log=>(
+              <div key={log.id} style={{display:"flex",alignItems:"flex-start",gap:10,background:"#0d0d0d",border:"1px solid #1a1a1a",borderRadius:8,padding:"8px 10px"}}>
+                <div style={{flexShrink:0,textAlign:"center",minWidth:36}}>
+                  <div style={{fontFamily:"'Poppins',sans-serif",fontWeight:700,fontSize:"0.7rem",color:"#fff"}}>{log.dateLabel}</div>
+                  {log.hours&&<div style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.6rem",color:"#FF6A00",fontWeight:700}}>{log.hours}h</div>}
+                </div>
+                <div style={{flex:1}}>
+                  <div style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.75rem",color:"#ccc"}}>{log.topic}</div>
+                  <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.6rem",color:moodColors[log.mood]}}>{moodEmoji[log.mood]} {log.mood}</span>
+                </div>
+                <button onClick={()=>deleteLog(log.id)} style={{background:"none",border:"none",cursor:"pointer",color:"#333",fontSize:"0.6rem",opacity:0,transition:"opacity 0.15s"}}
+                  onMouseEnter={e=>(e.currentTarget as HTMLElement).style.opacity="1"}
+                  onMouseLeave={e=>(e.currentTarget as HTMLElement).style.opacity="0"}
+                >✕</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
-    {isHours&&<Trend title="This week" points={weekDays.map(d=>({label:d.label,detail:d.fullLabel,value:d.hours}))} unit="h"/>}
-    <form onSubmit={e=>{e.preventDefault();saveLog()}}>
-      <header><strong>Today · {todayLabel}</strong>{isHours&&<label>Hours <input type="number" value={hours} onChange={e=>setHours(e.target.value)} min={0} max={24} step="any" placeholder="0"/></label>}</header>
-      <textarea required aria-label="Journal entry" value={topic} onChange={e=>setTopic(e.target.value)}
-        placeholder={isHours?"What did you work on?":"Write your reflection for today…"}/>
-      <footer>{(["great","okay","tough"] as const).map(m=><button key={m} type="button" aria-pressed={mood===m} onClick={()=>setMood(m)}>{m}</button>)}
-        <button className={p.primary} disabled={!topic.trim()}>{saved?"Saved":"Save"}</button></footer>
-    </form>
-    <div className={p.history}>{logs.filter(l=>l.date!==todayKey).map(log=><div key={log.id}>
-      <header><strong>{log.dateLabel||log.date} · {log.mood}{isHours?" · "+(log.hours||0)+"h":""}</strong>
-      <button aria-label={"Delete entry "+log.date} onClick={()=>ask("journal entry",()=>onUpdate({...goal,logs:logs.filter(l=>l.id!==log.id)}))}><Icon name="Trash2"/></button></header>
-      <p>{log.topic}</p></div>)}</div>
-  </div>;
+  );
 }
 
-function Trend({title,points,unit}:{title:string;points:{label:string;detail:string;value:number}[];unit:string}){
-  const [hover,setHover]=useState<number|null>(null);
-  const tip=hover===null?null:points[hover];
-  const peak=points.reduce((max,d)=>Math.max(max,d.value),1);
-  const x=(i:number)=>points.length===1?160:20+i*280/(points.length-1);
-  const y=(v:number)=>88-v*70/peak;
-  const id=React.useId();
-  if(!points.length)return <p>No entries in this date range.</p>;
-  const line=points.map((d,i)=>x(i)+","+y(d.value)).join(" ");
-  return <div className={p.trend}>
-    <header><strong>{title}</strong><output>{tip?tip.detail+" · "+tip.value+unit:""}</output></header>
-    <svg viewBox="0 0 320 112" aria-label={title}>
-      <defs><linearGradient id={id} x2="0" y2="1"><stop stopColor="#985aff" stopOpacity=".3"/><stop offset="1" stopColor="#985aff" stopOpacity="0"/></linearGradient></defs>
-      {[18,53,88].map(v=><line key={v} x1="12" x2="308" y1={v} y2={v} stroke="var(--line)" strokeDasharray="4 3"/>)}
-      <polygon points={x(0)+",88 "+line+" "+x(points.length-1)+",88"} fill={"url(#"+id+")"}/>
-      <polyline points={line} stroke="var(--accent)" strokeWidth="2.5" fill="none" strokeLinejoin="round"/>
-      {points.map((d,i)=><g key={i} tabIndex={0} role="img" aria-label={d.detail+" "+d.value+unit}
-        onFocus={()=>setHover(i)} onBlur={()=>setHover(null)} onMouseEnter={()=>setHover(i)} onMouseLeave={()=>setHover(null)} onClick={()=>setHover(i)}>
-        <circle cx={x(i)} cy={y(d.value)} r={hover===i?5:3} fill="var(--accent)"/>
-        {i%Math.ceil(points.length/7)===0&&<text x={x(i)} y="105" textAnchor="middle" fill="var(--soft)">{d.label}</text>}
-        <rect x={x(i)-140/points.length} width={280/points.length} height="100" fill="transparent"/>
-      </g>)}
-    </svg>
-  </div>;
-}
-
+// ─── Daily Graph Panel ────────────────────────────────────────────────────────
 function DailyGraphPanel({ goal }: { goal: Goal }) {
   const logs = goal.logs || [];
-  const {byDate,byMonth}=useLogIndex(goal.logs);
   const isHours = HOUR_CATS.includes(goal.category);
+  const [hoveredMonth, setHoveredMonth] = useState<number|null>(null);
   const tk = new Date().toISOString().slice(0,10);
 
   const totalH = logs.reduce((s,l)=>s+(l.hours||0),0);
-  const streak = (()=>{let s=0;const t=new Date();for(let i=0;i<60;i++){const d=new Date(t);d.setDate(d.getDate()-i);if(byDate.get(d.toISOString().slice(0,10)))s++;else break;}return s;})();
+  const streak = (()=>{let s=0;const t=new Date();for(let i=0;i<60;i++){const d=new Date(t);d.setDate(d.getDate()-i);if(logs.find(l=>l.date===d.toISOString().slice(0,10)))s++;else break;}return s;})();
   const bestDay = Math.max(...logs.map(l=>l.hours||0),0);
 
   // Monthly hours from goal start to deadline
@@ -327,7 +442,7 @@ function DailyGraphPanel({ goal }: { goal: Goal }) {
   while(mc<=me){
     const y=mc.getFullYear(), m=mc.getMonth();
     const prefix=`${y}-${String(m+1).padStart(2,"0")}`;
-    const mLogs=byMonth.get(prefix)??[];
+    const mLogs=logs.filter(l=>l.date.startsWith(prefix));
     monthlyData.push({
       key:prefix,
       label:`${MNAMES[m]} ${y===new Date().getFullYear()?"":y}`.trim(),
@@ -337,29 +452,103 @@ function DailyGraphPanel({ goal }: { goal: Goal }) {
     mc.setMonth(mc.getMonth()+1);
   }
 
-  if(!logs.length)return <p>Save your first daily log to see your graph.</p>;
-  const values=monthlyData.map(m=>isHours?m.hours:m.days);
-  const peak=values.reduce((a,b)=>Math.max(a,b),1);
-  return <div className={p.panel}>
-    <div className={p.metrics}><span><b>{isHours?totalH+"h":logs.length}</b>Total</span><span><b>{streak}</b>Streak</span>
-      <span><b>{isHours?bestDay+"h":logs.filter(l=>l.mood==="great").length}</b>{isHours?"Best day":"Great days"}</span></div>
-    <Trend title={isHours?"Monthly hours":"Active days"} unit={isHours?"h":" days"}
-      points={monthlyData.map((m,i)=>({label:m.label.slice(0,3),detail:m.label+(isHours?" · "+m.days+" days":""),value:values[i]}))}/>
-    <div className={p.history}>{monthlyData.map((m,i)=>m.days>0&&<div key={m.key}>
-      <header>{m.label}<small>{isHours?m.hours+"h · ":""}{m.days} days</small></header><Bar value={values[i]/peak*100}/>
-    </div>)}</div>
-  </div>;
+  const maxMH = Math.max(...monthlyData.map(d=>d.hours),1);
+  const W=560, H=100, pad=24;
+  const n = monthlyData.length;
+  const gx=(i:number)=>pad+(i/(Math.max(n-1,1)))*(W-pad*2);
+  const gy=(h:number)=>H-16-(h/maxMH)*(H-16-8);
+  const pts=monthlyData.map((d,i)=>`${gx(i)},${gy(d.hours)}`).join(" ");
+  const area=`${gx(0)},${H-16} ${pts} ${gx(n-1)},${H-16}`;
+
+  if(!logs.length) return <p style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.75rem",color:"#444",padding:"12px 0",fontStyle:"italic"}}>No data yet — start logging to see your graph.</p>;
+
+  return (
+    <div style={{paddingBottom:8}}>
+      {/* Stats */}
+      <div style={{display:"flex",gap:8,marginBottom:12}}>
+        {[
+          {v:isHours?`${totalH}h`:`${logs.length}`,l:"Total"},
+          {v:`🔥 ${streak}`,l:"Streak"},
+          {v:isHours?`${bestDay}h`:`${logs.filter(l=>l.mood==="great").length}`,l:isHours?"Best Day":"Great Days"},
+        ].map(s=>(
+          <div key={s.l} style={{flex:1,background:"#111",border:"1px solid #1a1a1a",borderRadius:8,padding:"8px",textAlign:"center"}}>
+            <div style={{fontFamily:"'Poppins',sans-serif",fontWeight:800,fontSize:"1rem",background:"linear-gradient(90deg,#FF6A00,#ff9a3c)",WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}}>{s.v}</div>
+            <div style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.55rem",color:"#555",textTransform:"uppercase",letterSpacing:"0.08em",marginTop:2}}>{s.l}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Monthly line chart */}
+      <div style={{background:"#0d0d0d",border:"1px solid #1a1a1a",borderRadius:10,padding:"12px 10px 6px",position:"relative"}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:6}}>
+          <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.55rem",fontWeight:700,color:"#333",letterSpacing:"0.1em",textTransform:"uppercase"}}>Monthly Hours — Full Goal Period</span>
+          {hoveredMonth!==null&&monthlyData[hoveredMonth]&&(
+            <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.65rem",fontWeight:700,color:"#FF6A00"}}>
+              {monthlyData[hoveredMonth].label}: {monthlyData[hoveredMonth].hours}h ({monthlyData[hoveredMonth].days} days)
+            </span>
+          )}
+        </div>
+        <svg width="100%" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" style={{overflow:"visible"}}>
+          <defs>
+            <linearGradient id={`mgr${goal.id}`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#FF6A00" stopOpacity="0.35"/>
+              <stop offset="100%" stopColor="#FF6A00" stopOpacity="0.02"/>
+            </linearGradient>
+          </defs>
+          {[0,0.5,1].map(v=>(
+            <g key={v}>
+              <line x1={pad} y1={gy(maxMH*v)} x2={W-pad} y2={gy(maxMH*v)} stroke="rgba(255,255,255,0.04)" strokeWidth="1"/>
+              <text x={pad-4} y={gy(maxMH*v)+4} textAnchor="end" fill="#2a2a2a" fontSize="8" fontFamily="Poppins,sans-serif">{Math.round(maxMH*v)}h</text>
+            </g>
+          ))}
+          {n>1&&<polygon points={area} fill={`url(#mgr${goal.id})`}/>}
+          {n>1&&<polyline points={pts} fill="none" stroke="#FF6A00" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round"/>}
+          {monthlyData.map((d,i)=>{
+            const curMonth=tk.slice(0,7)===d.key;
+            return (
+              <g key={i}>
+                <rect x={gx(i)-12} y={0} width={24} height={H-16} fill="transparent" style={{cursor:"pointer"}}
+                  onMouseEnter={()=>setHoveredMonth(i)} onMouseLeave={()=>setHoveredMonth(null)}/>
+                <circle cx={gx(i)} cy={gy(d.hours)} r={hoveredMonth===i?6:curMonth?5:d.hours>0?3.5:2}
+                  fill={d.hours>0||curMonth?"#FF6A00":"#1e1e1e"}
+                  stroke={curMonth||hoveredMonth===i?"#fff":"transparent"} strokeWidth="1.5"
+                  style={{transition:"r 0.15s",filter:curMonth?"drop-shadow(0 0 5px rgba(255,106,0,0.8))":"none",cursor:"pointer"}}
+                  onMouseEnter={()=>setHoveredMonth(i)} onMouseLeave={()=>setHoveredMonth(null)}/>
+                {(i===0||i===n-1||i%3===0)&&(
+                  <text x={gx(i)} y={H-2} textAnchor="middle" fill={curMonth?"#FF6A00":"#2a2a2a"} fontSize="8" fontFamily="Poppins,sans-serif" fontWeight={curMonth?"700":"400"}>{d.label}</text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      {/* Monthly breakdown list */}
+      <div style={{marginTop:10,display:"flex",flexDirection:"column",gap:5}}>
+        {monthlyData.filter(m=>m.hours>0||m.days>0).map(m=>(
+          <div key={m.key} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 10px",background:"#0d0d0d",border:"1px solid #1a1a1a",borderRadius:7}}>
+            <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.72rem",fontWeight:600,color:"#aaa",minWidth:56}}>{m.label}</span>
+            <div style={{flex:1,height:4,background:"#1a1a1a",borderRadius:2,overflow:"hidden"}}>
+              <div style={{height:"100%",width:`${(m.hours/maxMH)*100}%`,background:"linear-gradient(90deg,#FF6A00,#ff9a3c)",borderRadius:2,transition:"width 0.4s"}}/>
+            </div>
+            <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.7rem",fontWeight:700,color:"#FF6A00",minWidth:32,textAlign:"right"}}>{m.hours}h</span>
+            <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.6rem",color:"#444",minWidth:40}}>{m.days} days</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
+// ─── Daily Heatmap Panel ───────────────────────────────────────────────────────
 function DailyHeatmapPanel({ goal }: { goal: Goal }) {
   const [hoveredDate,setHoveredDate]=useState<string|null>(null);
   const logs = goal.logs || [];
-  const {byDate}=useLogIndex(goal.logs);
   const tk = new Date().toISOString().slice(0,10);
   const startDate = goal.createdAt ? goal.createdAt.slice(0,10) : new Date(Date.now()-60*86400000).toISOString().slice(0,10);
   const endDate = goal.deadline || new Date(Date.now()+180*86400000).toISOString().slice(0,10);
   const MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-  const months=React.useMemo(()=>{
+
   const heatMonths:{y:number;m:number;fd:number;days:{date:string;log:DailyLog|undefined}[]}[]=[];
   let mc=new Date(new Date(startDate).getFullYear(),new Date(startDate).getMonth(),1);
   const me=new Date(endDate);
@@ -368,160 +557,242 @@ function DailyHeatmapPanel({ goal }: { goal: Goal }) {
     const dim=new Date(y,m+1,0).getDate(),fd=new Date(y,m,1).getDay();
     heatMonths.push({y,m,fd,days:Array.from({length:dim},(_,i)=>{
       const ds=`${y}-${String(m+1).padStart(2,"0")}-${String(i+1).padStart(2,"0")}`;
-      return {date:ds,log:byDate.get(ds)};
+      return {date:ds,log:logs.find(l=>l.date===ds)};
     })});
     mc.setMonth(mc.getMonth()+1);
   }
-    return heatMonths;
-  },[byDate,startDate,endDate]);
-  if(!logs.length)return <p>Save your first daily log to see activity.</p>;
-  const entry=hoveredDate?byDate.get(hoveredDate):undefined;
-  return <div className={p.panel}>
-    <div className={p.heat}>{months.map(({y,m,fd,days})=><div key={y+"-"+m}>
-      <strong>{MONTHS[m]} {y}</strong>
-      <div>{Array.from("SMTWTFS",(day,i)=><span key={i}>{day}</span>)}
-        {Array.from({length:fd},(_,i)=><i key={i}/>)}
-        {days.map(d=>{
+
+  if(!logs.length) return <p style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.75rem",color:"#444",padding:"12px 0",fontStyle:"italic"}}>No data yet — log daily to fill your heatmap.</p>;
+
+  return (
+    <div style={{paddingBottom:8}}>
+      <div style={{overflowX:"auto",paddingBottom:4}}>
+        <div style={{display:"flex",gap:12,minWidth:"max-content"}}>
+          {heatMonths.map(({y,m,fd,days})=>(
+            <div key={`${y}-${m}`}>
+              <div style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.55rem",fontWeight:700,color:"#444",letterSpacing:"0.1em",textTransform:"uppercase",marginBottom:5}}>{MONTHS[m]}</div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(7,11px)",gap:2}}>
+                {["S","M","T","W","T","F","S"].map((d,i)=><div key={i} style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.42rem",color:"#2a2a2a",textAlign:"center",height:11,lineHeight:"11px"}}>{d}</div>)}
+                {Array.from({length:fd}).map((_,i)=><div key={`e${i}`} style={{width:11,height:11}}/>)}
+                {days.map((d:any)=>{
                   const intensity=d.log?.hours?Math.min(d.log.hours/6,1):(d.log?0.5:0);
                   const isToday=d.date===tk;
                   const isFuture=d.date>tk;
-          return <button key={d.date} tabIndex={d.log?0:-1} aria-label={d.date+" "+(d.log?.topic||"No activity")}
-            style={{background:isFuture?"var(--line)":d.log?"rgba(126,65,242,"+(.12+intensity*.88)+")":"var(--track)",outline:isToday?"1px solid var(--accent)":undefined}}
-            onMouseEnter={()=>setHoveredDate(d.date)} onMouseLeave={()=>setHoveredDate(null)}
-            onFocus={()=>setHoveredDate(d.date)} onBlur={()=>setHoveredDate(null)} onClick={()=>setHoveredDate(d.date)}/>;
-        })}
-      </div></div>)}</div>
-    <small>Less <span className={p.legend}/> More</small>
-    <output>{hoveredDate&&hoveredDate+" · "+(entry?(entry.hours?entry.hours+"h · ":"")+entry.topic:"No activity")}</output>
-  </div>;
+                  return (
+                    <div key={d.date}
+                      onMouseEnter={()=>d.log&&setHoveredDate(d.date)}
+                      onMouseLeave={()=>setHoveredDate(null)}
+                      style={{
+                        width:11,height:11,borderRadius:2,cursor:d.log?"pointer":"default",
+                        background:isFuture?"#0d0d0d":d.log?`rgba(255,106,0,${0.12+intensity*0.88})`:"#111",
+                        border:isToday?"1px solid #FF6A00":hoveredDate===d.date?"1px solid rgba(255,106,0,0.5)":"1px solid transparent",
+                        boxShadow:isToday?"0 0 4px rgba(255,106,0,0.5)":"none",
+                        transition:"border 0.1s",
+                      }}/>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div style={{display:"flex",alignItems:"center",gap:8,marginTop:10,flexWrap:"wrap"}}>
+        <div style={{display:"flex",alignItems:"center",gap:4}}>
+          <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.55rem",color:"#333"}}>Less</span>
+          {[0.12,0.35,0.6,0.8,1].map(o=><div key={o} style={{width:10,height:10,borderRadius:2,background:`rgba(255,106,0,${o})`}}/>)}
+          <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.55rem",color:"#333"}}>More</span>
+        </div>
+        {hoveredDate&&(()=>{
+          const log=logs.find(l=>l.date===hoveredDate);
+          return log?(
+            <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.65rem",color:"#FF6A00",fontWeight:600,marginLeft:8}}>
+              {new Date(hoveredDate).toLocaleDateString("en-GB",{day:"numeric",month:"short"})}
+              {log.hours?` · ${log.hours}h`:""}
+              {log.topic?` · ${log.topic.slice(0,40)}${log.topic.length>40?"...":""}` : ""}
+            </span>
+          ):null;
+        })()}
+      </div>
+    </div>
+  );
 }
 
-const tabs=["Steps","Daily Log","Graph","Heatmap"] as const;
-// Only the portalled menu needs a React theme subscription. Cards inherit CSS variables.
-function GoalMenu(props:Omit<React.ComponentProps<typeof Dropdown>,"scheme">){
-  return <Dropdown {...props} scheme={React.useContext(SchemeContext)}/>;
-}
-
-function GoalCard({goal,onUpdate:save,onDelete,onComplete}:{
-  goal:Goal; onUpdate:(g:Goal,previous:Goal)=>void; onDelete:(id:string)=>void; onComplete:()=>void;
-}){
-  const onUpdate=(next:Goal)=>save(next,goal);
+// Goal Card
+function GoalCard({ goal, onUpdate, onDelete, onComplete }: {
+  goal: Goal; onUpdate:(g:Goal)=>void; onDelete:(id:string)=>void; onComplete:()=>void;
+}) {
   const [newMs, setNewMs] = useState("");
   const [activeTab, setActiveTab] = useState<"Steps"|"Daily Log"|"Graph"|"Heatmap">("Steps");
-  const pct=goalPct(goal);
+  const p = goalPct(goal);
+  const cat = CATEGORIES.find(c=>c.label===goal.category)??CATEGORIES[7];
+  const dl = deadlineLabel(daysLeft(goal.deadline));
+  const wasDone = useRef(p===100);
 
-  const ask=React.useContext(Confirm);
-  const notify=React.useContext(Notify);
-  const [edit,setEdit]=useState<Milestone|null>(null);
-  const remaining=daysLeft(goal.deadline);
-  const deadline=deadlineLabel(remaining);
-  const wasDone=useRef(pct===100);
-  useEffect(()=>{
-    if(pct===100&&!wasDone.current)onComplete();
-    wasDone.current=pct===100;
-  },[pct,onComplete]);
+  useEffect(()=>{ if(p===100 && !wasDone.current){ onComplete(); wasDone.current=true; } if(p<100) wasDone.current=false; },[p]);
+
   const toggleMs = (mId:string) => onUpdate({...goal, milestones:goal.milestones.map(m=>m.id!==mId?m:{
     ...m, done:!m.done, doneAt:!m.done ? new Date().toLocaleDateString("en-GB",{day:"numeric",month:"short"}) : undefined
   })});
   const deleteMs = (mId:string) => onUpdate({...goal,milestones:goal.milestones.filter(m=>m.id!==mId)});
   const addMs    = () => { if(!newMs.trim())return; onUpdate({...goal,milestones:[...goal.milestones,{id:uid(),text:newMs.trim(),done:false}]}); setNewMs(""); };
-  const collapse=()=>onUpdate({...goal,collapsed:!goal.collapsed});
-  const focus=()=>onUpdate({...goal,priority:!goal.priority});
-  return <article className={p.card} data-priority={goal.priority} aria-label={goal.title}>
-    <header>
-      <span className={p.category}><i>{goal.priority?<Icon name="Target"/>:CAT_ICONS[goal.category]}</i>
-        {goal.priority?"Main Focus":goal.category}
-      </span>
-      <button className={p.focus} aria-label={goal.priority?"Main Focus":"Focus"} aria-pressed={goal.priority} onClick={focus}>
-        {goal.priority?<><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 6l5 4 5-7 5 7 5-4-3 12H5zM5 20h14v2H5z"/></svg>Top Priority</>:<><Icon name="Target"/>Focus</>}
-      </button>
-      <GoalMenu label="Goal actions" title={goal.title} className={p.more} trigger={<span>•••</span>}
-        actions={[{label:goal.collapsed?"Expand goal":"Collapse goal",onSelect:collapse},
-          {label:goal.priority?"Remove focus":"Set main focus",onSelect:focus},
-          {label:"Delete goal",onSelect:()=>ask("goal “"+goal.title+"”",()=>onDelete(goal.id))}]}/>
-    </header>
-    <button className={p.summary} aria-expanded={!goal.collapsed} onClick={collapse}>
-      {goal.priority&&<i>{CAT_ICONS[goal.category]}</i>}
-      <span>{goal.priority&&<small>{goal.category}</small>}<strong>{goal.title}</strong>{goal.why&&<em>{goal.why}</em>}</span>
-      <Ring value={pct}/>
-    </button>
-    <div className={p.due}>
-      <span data-urgent={remaining!==null&&remaining<=3}><Icon name="CalendarDays"/>
-      {deadline?<time dateTime={goal.deadline}>{new Date(goal.deadline+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})} · {deadline.text}</time>:"No deadline"}</span>
-      <small>{goal.milestones.filter(m=>m.done).length}/{goal.milestones.length} {pct===100?"complete":"done"}</small>
+
+  const R=20,circ=2*Math.PI*R;
+  const isComplete = p===100;
+
+  return (
+    <div style={{
+      background:"#0a0a0a",
+      border:`1px solid ${goal.priority?"rgba(255,106,0,0.5)":isComplete?"rgba(255,106,0,0.3)":"#1a1a1a"}`,
+      borderRadius:14, overflow:"hidden",
+      borderLeft:`3px solid ${goal.priority?"#FF6A00":isComplete?"#ff9a3c":"#2a2a2a"}`,
+      boxShadow: goal.priority ? "0 0 20px rgba(255,106,0,0.08)" : "none",
+      transition:"all 0.3s",
+    }}>
+      {/* Priority banner */}
+      {goal.priority&&(
+        <div style={{background:GRAD,padding:"3px 14px",display:"flex",alignItems:"center",gap:6}}>
+          <span style={{fontSize:"0.6rem"}}>◈</span>
+          <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.6rem",fontWeight:800,color:"#fff",letterSpacing:"0.12em",textTransform:"uppercase"}}>Main Focus</span>
+        </div>
+      )}
+      {/* Complete banner */}
+      {isComplete&&!goal.priority&&(
+        <div style={{background:"linear-gradient(90deg,rgba(255,106,0,0.15),transparent)",padding:"3px 14px",display:"flex",alignItems:"center",gap:6}}>
+          <span style={{fontSize:"0.65rem",fontWeight:700,color:"#FF6A00"}}>✦</span>
+          <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.6rem",fontWeight:700,color:"#FF6A00",letterSpacing:"0.1em"}}>GOAL ACHIEVED!</span>
+        </div>
+      )}
+
+      {/* Header */}
+      <div style={{padding:"14px 16px 10px",cursor:"pointer"}} onClick={()=>onUpdate({...goal,collapsed:!goal.collapsed})}>
+        <div style={{display:"flex",alignItems:"flex-start",gap:10}}>
+          <div style={{width:24,height:24,color:"#FF6A00",flexShrink:0,marginTop:2}}>{CAT_ICONS[cat.label]}</div>
+          <div style={{flex:1}}>
+            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:3,flexWrap:"wrap"}}>
+              <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.6rem",fontWeight:700,
+                background:GRAD,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",
+                letterSpacing:"0.12em",textTransform:"uppercase"}}>{goal.category}</span>
+              {dl&&<span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.58rem",fontWeight:700,color:dl.color,
+                background:dl.color==="rgba(255,255,255,0.55)"?"none":`${dl.color}18`,
+                padding:"1px 6px",borderRadius:4}}>⏰ {dl.text}</span>}
+              <button onClick={e=>{e.stopPropagation();onUpdate({...goal,priority:!goal.priority});}} style={{
+                background:goal.priority?"rgba(255,106,0,0.15)":"transparent",
+                border:`1px solid ${goal.priority?"rgba(255,106,0,0.4)":"#222"}`,
+                borderRadius:5,padding:"1px 7px",cursor:"pointer",fontSize:"0.58rem",
+                fontFamily:"'Poppins',sans-serif",fontWeight:600,
+                color:goal.priority?"#FF6A00":"#444",transition:"all 0.18s",
+              }}>◉ Focus</button>
+            </div>
+            <h3 style={{fontFamily:"'Poppins',sans-serif",fontWeight:700,fontSize:"1rem",color:"#fff",margin:0}}>{goal.title}</h3>
+            {goal.why&&<p style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.75rem",color:"#aaa",margin:"4px 0 0",fontStyle:"italic"}}>"{goal.why}"</p>}
+          </div>
+          {/* Ring */}
+          <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:3,flexShrink:0}}>
+            <svg width="44" height="44" viewBox="0 0 44 44">
+              <circle cx="22" cy="22" r={R} fill="none" stroke="#1a1a1a" strokeWidth="4"/>
+              <circle cx="22" cy="22" r={R} fill="none" stroke="url(#gr1)" strokeWidth="4"
+                strokeDasharray={`${(p/100)*circ} ${circ}`} strokeLinecap="round" transform="rotate(-90 22 22)"
+                style={{filter:"drop-shadow(0 0 4px rgba(255,106,0,0.5))",transition:"stroke-dasharray 0.4s ease"}}/>
+              <defs><linearGradient id="gr1" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#FF6A00"/><stop offset="100%" stopColor="#ff9a3c"/>
+              </linearGradient></defs>
+              <text x="22" y="26" textAnchor="middle" fill="#fff" fontSize="10" fontWeight="800" fontFamily="Poppins,sans-serif">{p}%</text>
+            </svg>
+            <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.58rem",color:"#aaa"}}>
+              {goal.milestones.filter(m=>m.done).length}/{goal.milestones.length}
+            </span>
+          </div>
+        </div>
+        {/* Progress bar */}
+        <div style={{height:3,background:"#1a1a1a",borderRadius:2,marginTop:12,overflow:"hidden"}}>
+          <div style={{height:"100%",width:`${p}%`,background:GRAD,borderRadius:2,transition:"width 0.4s ease"}}/>
+        </div>
+      </div>
+
+      {/* Body with tabs */}
+      {!goal.collapsed&&(
+        <div style={{padding:"0 14px 14px"}}>
+          {/* Tab bar */}
+          <div style={{borderTop:"1px solid #1a1a1a",paddingTop:10,marginBottom:12,display:"flex",alignItems:"center",gap:2}}>
+            {(["Steps","Daily Log","Graph","Heatmap"] as const).map(tab=>(
+              <button key={tab} onClick={()=>setActiveTab(tab)} style={{
+                fontFamily:"'Poppins',sans-serif",fontSize:"0.65rem",fontWeight:700,
+                padding:"4px 10px",borderRadius:6,border:"none",cursor:"pointer",
+                transition:"all 0.18s",letterSpacing:"0.03em",
+                background:activeTab===tab?"rgba(255,106,0,0.15)":"transparent",
+                color:activeTab===tab?"#FF6A00":"#444",
+              }}>{tab}</button>
+            ))}
+            <div style={{flex:1}}/>
+            {activeTab==="Steps" && goal.milestones.length>0 && (
+              <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.62rem",fontWeight:600,
+                background:GRAD,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}}>
+                {goal.milestones.filter(m=>m.done).length}/{goal.milestones.length} done
+              </span>
+            )}
+            {(activeTab==="Daily Log"||activeTab==="Graph"||activeTab==="Heatmap") && (
+              <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.62rem",color:"#444"}}>
+                {(goal.logs||[]).length} entries · {HOUR_CATS.includes(goal.category)?`${(goal.logs||[]).reduce((s,l)=>s+(l.hours||0),0)}h`:`${(goal.logs||[]).length} notes`}
+              </span>
+            )}
+          </div>
+
+          {/* STEPS TAB */}
+          {activeTab==="Steps" && <>
+            {goal.milestones.map((m,i)=>(
+              <MilestoneRow key={m.id} m={m} index={i} total={goal.milestones.length} onToggle={()=>toggleMs(m.id)} onDelete={()=>deleteMs(m.id)}/>
+            ))}
+            {goal.milestones.length===0&&(
+              <p style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.75rem",color:"#888",padding:"4px 10px 12px",fontStyle:"italic"}}>No steps yet — add your first step below</p>
+            )}
+            <div style={{display:"flex",gap:8,marginTop:10}}>
+              <input value={newMs} onChange={e=>setNewMs(e.target.value)} onKeyDown={e=>e.key==="Enter"&&addMs()}
+                placeholder="Add a step... (press Enter)" style={{
+                  flex:1,background:"#111",border:"1px solid #222",borderRadius:7,
+                  color:"#e0e0e0",padding:"6px 12px",fontFamily:"'Poppins',sans-serif",fontSize:"0.78rem",outline:"none",transition:"border-color 0.18s",
+                }}
+                onFocus={e=>(e.currentTarget as HTMLElement).style.borderColor="#FF6A00"}
+                onBlur={e=>(e.currentTarget as HTMLElement).style.borderColor="#222"}
+              />
+              <button onClick={addMs} style={{background:GRAD,border:"none",borderRadius:7,color:"#fff",padding:"6px 14px",cursor:"pointer",fontFamily:"'Poppins',sans-serif",fontSize:"0.8rem",fontWeight:700}}>+</button>
+            </div>
+          </>}
+
+          {/* DAILY LOG TAB */}
+          {activeTab==="Daily Log" && (
+            <DailyLogPanel goal={goal} onUpdate={onUpdate}/>
+          )}
+
+          {/* GRAPH TAB */}
+          {activeTab==="Graph" && (
+            <DailyGraphPanel goal={goal}/>
+          )}
+
+          {/* HEATMAP TAB */}
+          {activeTab==="Heatmap" && (
+            <DailyHeatmapPanel goal={goal}/>
+          )}
+
+          <button onClick={()=>onDelete(goal.id)} style={{
+            marginTop:12,background:"none",border:"1px solid #1e1e1e",borderRadius:6,padding:"4px 12px",cursor:"pointer",
+            fontFamily:"'Poppins',sans-serif",fontSize:"0.65rem",fontWeight:600,color:"#aaa",letterSpacing:"0.06em",transition:"all 0.18s",
+          }}
+            onMouseEnter={e=>{(e.currentTarget as HTMLElement).style.borderColor="#FF6A00";(e.currentTarget as HTMLElement).style.color="#FF6A00";}}
+            onMouseLeave={e=>{(e.currentTarget as HTMLElement).style.borderColor="#1e1e1e";(e.currentTarget as HTMLElement).style.color="#aaa";}}
+          >Delete Goal</button>
+        </div>
+      )}
     </div>
-    <Bar value={pct}/>
-    {!goal.collapsed&&<>
-      <div className={p.tabs} role="group" aria-label="Goal view">
-        <i style={{transform:"translateX("+tabs.indexOf(activeTab)*100+"%)"}}/>
-        {tabs.map(tab=><button key={tab} aria-pressed={tab===activeTab} onClick={()=>setActiveTab(tab)}>{tab}</button>)}
-      </div>
-      <div className={p.view} key={activeTab}>
-        {activeTab==="Steps"&&<>
-          <ol>{goal.milestones.map((m,i)=><li key={m.id}>
-            <button role="checkbox" aria-checked={m.done} aria-label={m.text} onClick={()=>toggleMs(m.id)}>{m.done?<Icon name="Check"/>:null}</button>
-            {edit?.id===m.id?<form onSubmit={e=>{
-              e.preventDefault();
-              if(!edit.text.trim())return;
-              onUpdate({...goal,milestones:goal.milestones.map(v=>v.id===m.id?{...v,text:edit.text.trim()}:v)});
-              setEdit(null);notify("Step updated");
-            }}>
-              <input autoFocus aria-label="Edit step" value={edit.text} onChange={e=>setEdit({...edit,text:e.target.value})} onKeyDown={e=>{if(e.key==="Escape")setEdit(null)}}/>
-              <button aria-label="Save step"><Icon name="Check"/></button><button type="button" aria-label="Cancel edit" onClick={()=>setEdit(null)}><Icon name="X"/></button>
-            </form>:<>
-              <span>{m.text}</span>{m.done&&m.doneAt&&<small>{m.doneAt}</small>}
-              <button aria-label={"Edit "+m.text} onClick={()=>setEdit(m)}><Icon name="Pencil"/></button>
-              <button aria-label={"Delete "+m.text} onClick={()=>ask("step “"+m.text+"”",()=>deleteMs(m.id))}><Icon name="Trash2"/></button>
-            </>}
-          </li>)}</ol>
-          <form className={p.add} onSubmit={e=>{e.preventDefault();if(newMs.trim()){addMs();notify("Step added")}}}>
-            <input value={newMs} aria-label="New step" onChange={e=>setNewMs(e.target.value)} placeholder="Add a step… (Press Enter)"/>
-            <button aria-label="Add step" disabled={!newMs.trim()} className={p.primary}><Icon name="Plus"/></button>
-          </form>
-        </>}
-        {activeTab==="Daily Log"&&<DailyLogPanel goal={goal} onUpdate={onUpdate}/>}
-        {activeTab==="Graph"&&<DailyGraphPanel goal={goal}/>}
-        {activeTab==="Heatmap"&&<DailyHeatmapPanel goal={goal}/>}
-      </div>
-    </>}
-  </article>;
+  );
 }
 
-function DatePicker({value,change}:{value:string;change:(v:string)=>void}){
-  const [open,setOpen]=useState(false);
-  const [date,setDate]=useState(()=>new Date());
-  const month=date.getMonth(), year=date.getFullYear();
-  const trigger=useRef<HTMLButtonElement>(null);
-  function choose(day:number){
-    change(day?[year,String(month+1).padStart(2,"0"),String(day).padStart(2,"0")].join("-"):"");
-    setOpen(false);
-    trigger.current?.focus();
-  }
-  return <div onKeyDown={e=>{if(open&&e.key==="Escape"){e.preventDefault();e.stopPropagation();setOpen(false);trigger.current?.focus()}}}>
-    <button type="button" className={p.date} ref={trigger} aria-label="Deadline" aria-expanded={open} onClick={()=>setOpen(!open)}>
-      <Icon name="CalendarDays"/>{value||"Choose a date"}</button>
-    {open&&<div className={p.calendar}>
-      <header><button type="button" aria-label="Previous month" onClick={()=>setDate(new Date(year,month-1,1))}>‹</button>
-        {date.toLocaleDateString("en-US",{month:"long",year:"numeric"})}
-        <button type="button" aria-label="Next month" onClick={()=>setDate(new Date(year,month+1,1))}>›</button></header>
-      <div>{Array.from("SMTWTFS",(v,i)=><span key={i}>{v}</span>)}
-        {Array.from({length:new Date(year,month,1).getDay()},(_,i)=><i key={i}/>)}
-        {Array.from({length:new Date(year,month+1,0).getDate()},(_,i)=>
-          <button type="button" key={i} aria-pressed={!!value&&new Date(value+"T00:00:00").getTime()===new Date(year,month,i+1).getTime()} onClick={()=>choose(i+1)}>{i+1}</button>)}
-      </div>
-      <button type="button" onClick={()=>choose(0)}>Clear date</button>
-    </div>}
-  </div>;
-}
-
+// Add Goal Drawer
 function AddGoalModal({ onAdd, onClose }: { onAdd:(g:Goal)=>void; onClose:()=>void }) {
   const [title,setTitle]=useState(""); const [category,setCategory]=useState("Personal");
   const [deadline,setDeadline]=useState(""); const [why,setWhy]=useState("");
-  const [error,setError]=useState("");
-  const scheme=React.useContext(SchemeContext);
-  const submit=()=>{
-    const t=title.trim();
-    if(!t){setError("Enter a goal title.");return}
+  const submit = () => {
+    const t = title.trim();
+    if (!t) return;
     const newGoal: Goal = {
       id: uid(),
       title: t,
@@ -537,23 +808,114 @@ function AddGoalModal({ onAdd, onClose }: { onAdd:(g:Goal)=>void; onClose:()=>vo
     onAdd(newGoal);
     onClose();
   };
-  return <Dialog title="New Goal" close={onClose}>
-    <form onSubmit={e=>{e.preventDefault();submit()}}>
-      <label>Goal title<input data-first aria-required="true" aria-invalid={!!error} value={title} onChange={e=>{setTitle(e.target.value);setError("")}} placeholder="What would you like to achieve?"/></label>
-      {error&&<p role="alert">{error}</p>}
-      <div>Category<Select label="Category" scheme={scheme} value={category} onValueChange={setCategory} options={CATEGORIES.map(c=>c.label)}/></div>
-      <div>Deadline<DatePicker value={deadline} change={setDeadline}/></div>
-      <label>Why this goal?<textarea value={why} onChange={e=>setWhy(e.target.value)} placeholder="Your motivation…"/></label>
-      {title.trim()&&<div className={p.preview}><small>{category} · {deadline||"No deadline"}</small><strong>{title}</strong>{why}</div>}
-      <button className={p.primary}>Create Goal</button>
-    </form>
-  </Dialog>;
+  const lbl:React.CSSProperties={fontFamily:"'Poppins',sans-serif",fontSize:"0.62rem",fontWeight:700,color:"#888",letterSpacing:"0.1em",textTransform:"uppercase",display:"block",marginBottom:6};
+  const inp:React.CSSProperties={background:"#111",border:"1px solid #2a2a2a",borderRadius:8,color:"#e0e0e0",padding:"9px 12px",width:"100%",fontFamily:"'Poppins',sans-serif",fontSize:"0.85rem",outline:"none",boxSizing:"border-box",transition:"border-color 0.18s"};
+  return (
+    <>
+      <div onClick={onClose} style={{position:"fixed",inset:0,zIndex:90,background:"rgba(0,0,0,0.4)"}}/>
+      <div style={{position:"fixed",top:0,right:0,bottom:0,zIndex:100,width:380,background:"#0d0d0d",borderLeft:"1px solid #1e1e1e",boxShadow:"-8px 0 40px rgba(0,0,0,0.6)",display:"flex",flexDirection:"column",animation:"slideIn 0.25s ease"}}>
+        <style>{`@keyframes slideIn{from{transform:translateX(100%)}to{transform:translateX(0)}}`}</style>
+        <div style={{padding:"20px 24px 16px",borderBottom:"1px solid #1a1a1a",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+          <h2 style={{fontFamily:"'Poppins',sans-serif",fontWeight:800,fontSize:"1.1rem",color:"#fff",margin:0}}>New <span style={{background:GRAD,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}}>Goal</span></h2>
+          <button onClick={onClose} style={{background:"rgba(255,255,255,0.06)",border:"1px solid #2a2a2a",borderRadius:7,width:30,height:30,cursor:"pointer",color:"#888",fontSize:"0.9rem",display:"flex",alignItems:"center",justifyContent:"center",transition:"all 0.18s"}}
+            onMouseEnter={e=>{(e.currentTarget as HTMLElement).style.borderColor="#FF6A00";(e.currentTarget as HTMLElement).style.color="#FF6A00";}}
+            onMouseLeave={e=>{(e.currentTarget as HTMLElement).style.borderColor="#2a2a2a";(e.currentTarget as HTMLElement).style.color="#888";}}
+          >✕</button>
+        </div>
+        <div style={{flex:1,overflowY:"auto",padding:"20px 24px",display:"flex",flexDirection:"column",gap:16}}>
+          <div><label style={lbl}>Goal Title *</label><input value={title} onChange={e=>setTitle(e.target.value)} onKeyDown={e=>e.key==="Enter"&&submit()} placeholder="e.g. Crack GATE 2027" style={inp} autoFocus onFocus={e=>(e.currentTarget as HTMLElement).style.borderColor="#FF6A00"} onBlur={e=>(e.currentTarget as HTMLElement).style.borderColor="#2a2a2a"}/></div>
+          <div><label style={lbl}>Category</label><select value={category} onChange={e=>setCategory(e.target.value)} style={{...inp,cursor:"pointer"}} onFocus={e=>(e.currentTarget as HTMLElement).style.borderColor="#FF6A00"} onBlur={e=>(e.currentTarget as HTMLElement).style.borderColor="#2a2a2a"}>{CATEGORIES.map(c=><option key={c.label} value={c.label} style={{background:"#111"}}>{c.label}</option>)}</select></div>
+          <div><label style={lbl}>Deadline</label><input type="date" value={deadline} onChange={e=>setDeadline(e.target.value)} style={{...inp,colorScheme:"dark"}} onFocus={e=>(e.currentTarget as HTMLElement).style.borderColor="#FF6A00"} onBlur={e=>(e.currentTarget as HTMLElement).style.borderColor="#2a2a2a"}/></div>
+          <div><label style={lbl}>Why this goal?</label><input value={why} onChange={e=>setWhy(e.target.value)} placeholder="Your motivation..." style={inp} onFocus={e=>(e.currentTarget as HTMLElement).style.borderColor="#FF6A00"} onBlur={e=>(e.currentTarget as HTMLElement).style.borderColor="#2a2a2a"}/></div>
+          {title&&<div style={{background:"#111",border:"1px solid #1e1e1e",borderLeft:"3px solid #FF6A00",borderRadius:10,padding:"12px 14px"}}>
+            <p style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.6rem",fontWeight:700,background:GRAD,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",letterSpacing:"0.1em",textTransform:"uppercase",margin:"0 0 4px"}}>Preview</p>
+            <p style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.9rem",fontWeight:700,color:"#fff",margin:0}}>{title}</p>
+            {why&&<p style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.75rem",color:"#aaa",margin:"3px 0 0",fontStyle:"italic"}}>"{why}"</p>}
+          </div>}
+        </div>
+        <div style={{padding:"16px 24px",borderTop:"1px solid #1a1a1a"}}>
+          <button onClick={submit} style={{width:"100%",background:GRAD,border:"none",borderRadius:9,color:"#fff",padding:"12px 0",cursor:"pointer",fontFamily:"'Poppins',sans-serif",fontSize:"0.9rem",fontWeight:700,letterSpacing:"0.04em",transition:"opacity 0.18s",boxShadow:"0 4px 20px rgba(255,106,0,0.3)"}}
+            onMouseEnter={e=>(e.currentTarget as HTMLElement).style.opacity="0.88"}
+            onMouseLeave={e=>(e.currentTarget as HTMLElement).style.opacity="1"}
+          >Create Goal →</button>
+        </div>
+      </div>
+    </>
+  );
 }
 
-const MemoGoalCard=React.memo(GoalCard);
+// Life Areas Sidebar
+function LifeAreasSidebar({ goals, filterCat, setFilterCat }: { goals:Goal[]; filterCat:string; setFilterCat:(c:string)=>void }) {
+  return (
+    <aside className="goal-planner-sidebar" style={{width:260,flexShrink:0,background:"#080808",borderRight:"1px solid #141414",minHeight:"calc(100vh - 57px)",position:"sticky",top:57,maxHeight:"calc(100vh - 57px)",overflowY:"auto",padding:"16px 12px",scrollbarWidth:"thin",scrollbarColor:"#FF6A00 #111"}}>
+      <style>{`
+        aside::-webkit-scrollbar { width: 3px; }
+        aside::-webkit-scrollbar-track { background: #111; }
+        aside::-webkit-scrollbar-thumb { background: #FF6A00; border-radius: 2px; }
+      `}</style>
+      <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:18}}>
+        <span style={{fontSize:"1rem",background:GRAD,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FF6A00" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        </span>
+        <span style={{fontFamily:"'Poppins',sans-serif",fontWeight:800,fontSize:"0.7rem",color:"#fff",letterSpacing:"0.18em",textTransform:"uppercase"}}>Life Areas</span>
+      </div>
+
+      {/* Radar chart */}
+      <div style={{display:"flex",justifyContent:"center",marginBottom:14,padding:"8px",background:"#0d0d0d",borderRadius:12,border:"1px solid #1a1a1a"}}>
+        <RadarChart goals={goals}/>
+      </div>
+
+      {/* All */}
+      <button onClick={()=>setFilterCat("All")} style={{width:"100%",marginBottom:10,padding:"10px 14px",borderRadius:10,border:`1px solid ${filterCat==="All"?"rgba(255,106,0,0.5)":"#1c1c1c"}`,background:filterCat==="All"?"rgba(255,106,0,0.1)":"#0e0e0e",cursor:"pointer",transition:"all 0.2s",display:"flex",alignItems:"center",justifyContent:"space-between"}}
+        onMouseEnter={e=>{ if(filterCat!=="All"){(e.currentTarget as HTMLElement).style.background="#121212";}}}
+        onMouseLeave={e=>{ if(filterCat!=="All"){(e.currentTarget as HTMLElement).style.background="#0e0e0e";}}}
+      >
+        <div style={{display:"flex",alignItems:"center",gap:10}}>
+          <div style={{width:20,height:20,color:filterCat==="All"?"#FF6A00":"#888"}}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          </div>
+          <span style={{fontFamily:"'Poppins',sans-serif",fontWeight:700,fontSize:"0.82rem",color:filterCat==="All"?"#FF6A00":"#ddd"}}>All Goals</span>
+        </div>
+        <span style={{fontFamily:"'Poppins',sans-serif",fontWeight:800,fontSize:"0.9rem",color:filterCat==="All"?"#FF6A00":"#888"}}>{goals.length}</span>
+      </button>
+
+      {/* 2-col grid */}
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+        {CATEGORIES.map(cat=>{
+          const cg=goals.filter(g=>g.category===cat.label);
+          const cd=cg.filter(g=>goalPct(g)===100).length;
+          const cp=cg.length?Math.round(cg.reduce((s,g)=>s+goalPct(g),0)/cg.length):0;
+          const isActive=filterCat===cat.label;
+          return (
+            <button key={cat.label} onClick={()=>setFilterCat(cat.label)} style={{
+              padding:"14px 10px 12px",borderRadius:12,
+              border:`1px solid ${isActive?"rgba(255,106,0,0.5)":"#1c1c1c"}`,
+              background:isActive?"rgba(255,106,0,0.09)":"#0e0e0e",
+              cursor:"pointer",transition:"all 0.2s",
+              display:"flex",flexDirection:"column",alignItems:"center",gap:6,
+              position:"relative",overflow:"hidden",
+            }}
+              onMouseEnter={e=>{ if(!isActive){(e.currentTarget as HTMLElement).style.background="#121212";}}}
+              onMouseLeave={e=>{ if(!isActive){(e.currentTarget as HTMLElement).style.background="#0e0e0e";}}}
+            >
+              <div style={{position:"absolute",bottom:0,left:0,right:0,height:2,background:"#1a1a1a"}}>
+                <div style={{height:"100%",width:`${cp}%`,background:GRAD,transition:"width 0.4s",borderRadius:2}}/>
+              </div>
+              <div style={{width:50,height:50,borderRadius:14,background:isActive?"rgba(255,106,0,0.15)":"#1e1e1e",border:`1px solid ${isActive?"rgba(255,106,0,0.4)":"#2a2a2a"}`,display:"flex",alignItems:"center",justifyContent:"center",transition:"all 0.2s",color:isActive?"#FF6A00":"#aaa"}}>
+                <div style={{width:26,height:26}}>{CAT_ICONS[cat.label]}</div>
+              </div>
+              <span style={{fontFamily:"'Poppins',sans-serif",fontWeight:700,fontSize:"0.7rem",color:isActive?"#FF6A00":"#ddd"}}>{cat.label}</span>
+              <span style={{fontFamily:"'Poppins',sans-serif",fontWeight:600,fontSize:"0.65rem",color:cg.length>0?(isActive?"#FF6A00":"#aaa"):"#444"}}>{cd}/{cg.length}</span>
+            </button>
+          );
+        })}
+      </div>
+    </aside>
+  );
+}
+
+// ─── Main Page ────────────────────────────────────────────────────────────────
 export default function GoalPlannerPage() {
-  const celebrate=useCallback(()=>setConfetti(true),[]);
-  const finish=useCallback(()=>setConfetti(false),[]);
   const router = useRouter();
   const [userId, setUserId] = useState<string|null>(null);
   const [goals,setGoals]         = useState<Goal[]>([]);
@@ -561,48 +923,11 @@ export default function GoalPlannerPage() {
   const [filterCat,setFilterCat] = useState("All");
   const [confetti,setConfetti]   = useState(false);
   const [loading,setLoading] = useState(true);
+  const [quote, setQuote] = useState("");
   const [mounted, setMounted] = useState(false);
-  const chooseArea=useCallback((label:string)=>{
-    setFilterCat(label);
-    setDrawer(false);
-    workspace.current?.scrollTo({top:0});
-  },[]);
-  const workspace=useRef<HTMLElement>(null);
-  const {rail,mobile,collapsed,setDrawer}=useSystemSidebar("/goal-planner",
-    <Areas goals={goals} filter={filterCat} select={chooseArea}/>
-  );
-  const [username,setUsername]=useState("");
-  const [theme,setTheme]=useState<Scheme>("light");
-  const [pending,setPending]=useState<{item:string;action:()=>void}|null>(null);
-  const ask=useCallback((item:string,action:()=>void)=>setPending({item,action}),[]);
-  const [message,setMessage]=useState("");
-  const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
-  const notify=useCallback((text:string)=>{
-    if(timer.current)clearTimeout(timer.current);
-    setMessage(text);
-    timer.current=setTimeout(()=>setMessage(""),2200);
-  },[]);
   useEffect(()=>{
-    try{setTheme((localStorage.getItem("ht-theme")||localStorage.getItem("lifestack-theme"))==="dark"?"dark":"light")}catch{}
-    return ()=>{if(timer.current)clearTimeout(timer.current)};
-  },[]);
-  function toggleTheme(){
-    const next=theme==="dark"?"light":"dark";
-    const apply=()=>{
-      setTheme(next);
-      try{localStorage.setItem("ht-theme",next)}catch{}
-    };
-    // Crossfade a single snapshot instead of interpolating every control's paint.
-    if(document.startViewTransition && !document.documentElement.dataset.lowPower &&
-        !window.matchMedia("(prefers-reduced-motion: reduce)").matches){
-      document.startViewTransition(()=>flushSync(apply));
-    }else{
-      apply();
-    }
-  }
-  useEffect(()=>{
-    let disposed=false;
     setMounted(true);
+    setQuote(QUOTES[Math.floor(Math.random()*QUOTES.length)]);
 
     // Show cached goals instantly from localStorage
     try {
@@ -612,42 +937,30 @@ export default function GoalPlannerPage() {
 
     // Then fetch fresh from Supabase in background
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if(disposed)return;
       if (!session) { router.push("/login"); return; }
       const uid = session.user.id;
-      setUsername(session.user.user_metadata?.username||session.user.email?.split("@")[0]||"");
       setUserId(uid);
       fetchGoals(uid).then(data => {
-        if(disposed)return;
         setGoals(data as Goal[]);
         setLoading(false);
         // Update cache
         try { localStorage.setItem("lifestack-goals-cache", JSON.stringify(data)); } catch(e) {}
       });
     });
-    return ()=>{disposed=true};
   },[]);
 
   const addGoal = useCallback(async (g:Goal)=>{
     if (!userId) return;
     setGoals(p=>{ const n=[g,...p]; try{localStorage.setItem("lifestack-goals-cache",JSON.stringify(n));}catch(e){} return n; });
     await upsertGoal(g, userId);
-    notify("Goal created");
-  },[userId,notify]);
+  },[userId]);
 
-  const updateGoal = useCallback(async (g:Goal,previous:Goal)=>{
+  const updateGoal = useCallback(async (g:Goal)=>{
     if (!userId) return;
     setGoals(p=>{ const n=p.map(x=>x.id!==g.id?x:g); try{localStorage.setItem("lifestack-goals-cache",JSON.stringify(n));}catch(e){} return n; });
     await upsertGoal(g, userId);
-    if(g.milestones!==previous.milestones)await upsertMilestones(g.id,g.milestones,userId);
-    if(g.logs!==previous.logs){
-      const before=new Map(previous.logs.map(log=>[log.id,log]));
-      for(const log of g.logs){
-        if(before.get(log.id)!==log)await upsertLog(g.id,log,userId);
-        before.delete(log.id);
-      }
-      for(const id of before.keys())await deleteLogDb(id);
-    }
+    await upsertMilestones(g.id, g.milestones, userId);
+    for (const log of g.logs||[]) { await upsertLog(g.id, log, userId); }
   },[userId]);
 
   const deleteGoal = useCallback(async (id:string)=>{
@@ -657,72 +970,130 @@ export default function GoalPlannerPage() {
   },[userId]);
 
   // Sort: priority first, then incomplete, then complete
-  const sortedGoals = React.useMemo(()=>[...goals].sort((a,b)=>{
+  const sortedGoals = [...goals].sort((a,b)=>{
     if(a.priority&&!b.priority) return -1;
     if(!a.priority&&b.priority) return 1;
     const pa=goalPct(a),pb=goalPct(b);
     if(pa===100&&pb!==100) return 1;
     if(pa!==100&&pb===100) return -1;
     return 0;
-  }),[goals]);
+  });
   const filtered = filterCat==="All" ? sortedGoals : sortedGoals.filter(g=>g.category===filterCat);
 
   const totalGoals=goals.length, completedGoals=goals.filter(g=>goalPct(g)===100).length;
   const inProgress=goals.filter(g=>goalPct(g)>0&&goalPct(g)<100).length;
   const overallPct=goals.length?Math.round(goals.reduce((s,g)=>s+goalPct(g),0)/goals.length):0;
-  useModuleReady("/goal-planner",mounted);
-  if(!mounted)return <div className={s.shell} aria-busy="true"/>;
-  return <SchemeContext.Provider value={theme}><Confirm.Provider value={ask}><Notify.Provider value={notify}>
-    <div className={s.shell+" "+p.workspace} data-compact={collapsed} data-scheme={theme}>
-      <svg className={p.waves} viewBox="0 0 1500 165" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 32 C280 -30 349 183 671 120 S1060 150 1260 55 S1500 10 1550 25 V165 H0Z"/>
-        <path d="M0 68 C245 75 186 166 485 84 S950 178 1200 77 S1470 61 1550 65 V165 H0Z"/>
-        <path d="M0 135 Q225 40 480 130 T970 118 T1500 92 V165 H0Z"/>
-      </svg>
-      {rail}
-      {confetti&&<Confetti onDone={finish}/>}
-      <main ref={workspace} className={s.content+" "+p.page} tabIndex={0} aria-label="Goal Planner">
-        <header className={s.top+" "+p.top}>
-          {mobile}
-          <div className={s.titleIcon}><Icon name="Target"/></div>
-          <div className={p.title}><h1>Goal <span>Planner</span></h1><p>PLAN • EXECUTE • TRACK • ACHIEVE</p></div>
-          <section className={p.stats} aria-label="Goal statistics">
-            {["Total Goals","Completed","In Progress"].map((label,i)=>
-              <div key={label}>
-                {i===2?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M14 2 3 14h8l-1 8 11-12h-8z"/></svg>:<Icon name={i===0?"Target":"CircleCheck"}/>}
-                <span><strong>{[totalGoals,completedGoals,inProgress][i]}</strong>{label}</span>
-              </div>)}
-            <div aria-label={"Overall Progress "+overallPct+"%"} title="Overall Progress"><Ring value={overallPct}/></div>
-          </section>
-          <div className={s.tools+" "+p.tools}>
-            <button className={p.scheme} title="Toggle theme" aria-label="Toggle theme" onClick={toggleTheme}><Icon name="Sun"/><Icon name="Moon"/></button>
-          <Dropdown label="Profile" title={username||"LifeStack"} scheme={theme} className={s.profile}
-            trigger={<><i>{username.charAt(0).toUpperCase()||<Icon name="User"/>}</i><span>{username?"Hi, "+username:"Profile"}</span></>}
-            actions={[
-              {label:"Choose system",href:"/choose"},
-              userId?{label:"Sign out",onSelect:async()=>{await supabase.auth.signOut();router.push("/login")}}:{label:"Log in",href:"/login"}
-            ]}/>
+  const R=17,circ=2*Math.PI*R;
+
+  // Don't block render — show shell immediately, goals appear when ready
+
+  return (
+    <div style={{minHeight:"100vh",background:"#000",fontFamily:"'Poppins',sans-serif",paddingTop:8}}>
+      <style>{`
+        * { scrollbar-width: thin; scrollbar-color: #FF6A00 #111; }
+        *::-webkit-scrollbar { width: 3px; height: 3px; }
+        *::-webkit-scrollbar-track { background: #111; }
+        *::-webkit-scrollbar-thumb { background: #FF6A00; border-radius: 2px; }
+      `}</style>
+      {confetti&&<Confetti onDone={()=>setConfetti(false)}/>}
+
+      {/* Header */}
+      <header style={{position:"sticky",top:0,zIndex:50,background:"rgba(0,0,0,0.97)",backdropFilter:"blur(14px)",borderBottom:"1px solid #111",padding:"10px 14px",display:"flex",alignItems:"center",justifyContent:"space-between",minHeight:57,flexWrap:"wrap",gap:8}}>
+        <div style={{display:"flex",alignItems:"center",gap:14}}>
+          <button onClick={()=>router.push("/choose")} style={{background:"none",border:"1px solid #1a1a1a",borderRadius:7,color:"#666",padding:"5px 12px",cursor:"pointer",fontFamily:"'Poppins',sans-serif",fontSize:"0.7rem",fontWeight:600,letterSpacing:"0.06em",transition:"all 0.18s"}}
+            onMouseEnter={e=>{(e.currentTarget as HTMLElement).style.borderColor="#FF6A00";(e.currentTarget as HTMLElement).style.color="#FF6A00";}}
+            onMouseLeave={e=>{(e.currentTarget as HTMLElement).style.borderColor="#1a1a1a";(e.currentTarget as HTMLElement).style.color="#666";}}
+          >← Home</button>
+          <div style={{display:"flex",alignItems:"center",gap:10}}>
+            <img src="/icons/icon-192.png" alt="LifeStack Logo" style={{width:32,height:32,borderRadius:8}} />
+            <div>
+              <div style={{display:"flex",alignItems:"baseline",gap:6}}>
+                <span style={{fontFamily:"'Poppins',sans-serif",fontWeight:800,fontSize:"1.2rem",color:"#fff"}}>GOAL</span>
+                <span style={{fontFamily:"'Poppins',sans-serif",fontWeight:800,fontSize:"1.2rem",background:GRAD,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}}>PLANNER</span>
+              </div>
+              <p style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.58rem",color:"#888",margin:0,letterSpacing:"0.06em"}}>Master your discipline. Design your future.</p>
+            </div>
           </div>
-        </header>
-        <div className={p.banner}>
-          <blockquote><span aria-hidden="true">“</span>“Progress is progress, no matter how small.”</blockquote>
-            <button disabled={!userId} className={p.primary} onClick={()=>setShowModal(true)}><Icon name="Plus"/>New Goal</button>
         </div>
-        {filterCat!=="All"&&<button className={p.reset} onClick={()=>setFilterCat("All")}>{filterCat} · {filtered.length}<Icon name="X"/></button>}
-        <section className={p.grid} aria-label="Goals" aria-busy={loading} inert={!userId||loading}>
-          {filtered.map(g=><MemoGoalCard key={g.id} goal={g} onUpdate={updateGoal} onDelete={deleteGoal} onComplete={celebrate}/>)}
-        </section>
-        {!filtered.length&&<div className={p.empty}>{loading?"Loading goals…":<>
-          <h2>{filterCat==="All"?"No goals yet":"No "+filterCat+" goals yet"}</h2>
-          <button className={p.primary} onClick={()=>setShowModal(true)}>Create Goal</button></>}</div>}
-        <div role="status" className={p.toast}>{message}</div>
-        {showModal&&<AddGoalModal onAdd={addGoal} onClose={()=>setShowModal(false)}/>}
-        {pending&&<Dialog title="Confirm deletion" close={()=>setPending(null)}>
-          <p>Delete {pending.item}? This cannot be undone.</p>
-          <footer><button data-first onClick={()=>setPending(null)}>Cancel</button>
-            <button className={p.primary} onClick={()=>{pending.action();setPending(null);notify("Deleted")}}>Delete</button></footer>
-        </Dialog>}
-      </main>
+
+        {/* Stats */}
+        <div className="goal-planner-header-stats" style={{display:"flex",alignItems:"center",gap:16,padding:"6px 0"}}>
+          {[{label:"Total",value:totalGoals},{label:"Completed",value:completedGoals},{label:"In Progress",value:inProgress}].map(s=>(
+            <div key={s.label} style={{textAlign:"center"}}>
+              <div style={{fontFamily:"'Poppins',sans-serif",fontWeight:800,fontSize:"1.15rem",color:"#fff",lineHeight:1}}>{s.value}</div>
+              <div style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.58rem",fontWeight:600,color:"#aaa",letterSpacing:"0.1em",textTransform:"uppercase",marginTop:3}}>{s.label}</div>
+            </div>
+          ))}
+          <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:2}}>
+            <svg width="46" height="46" viewBox="0 0 46 46">
+              <defs><linearGradient id="ogr" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="#FF6A00"/><stop offset="100%" stopColor="#ff9a3c"/></linearGradient></defs>
+              <circle cx="23" cy="23" r={R} fill="none" stroke="#222" strokeWidth="4.5"/>
+              <circle cx="23" cy="23" r={R} fill="none" stroke="url(#ogr)" strokeWidth="4.5"
+                strokeDasharray={`${(overallPct/100)*circ} ${circ}`} strokeLinecap="round" transform="rotate(-90 23 23)"
+                style={{filter:"drop-shadow(0 0 4px rgba(255,106,0,0.55))",transition:"stroke-dasharray 0.5s"}}/>
+              <text x="23" y="27" textAnchor="middle" fill="#fff" fontSize="10" fontWeight="800" fontFamily="Poppins,sans-serif">{overallPct}%</text>
+            </svg>
+            <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.54rem",fontWeight:600,color:"#aaa",letterSpacing:"0.1em",textTransform:"uppercase"}}>Overall</span>
+          </div>
+          <div style={{width:1,height:32,background:"#1e1e1e",margin:"0 4px"}}/>
+          <button onClick={()=>setShowModal(true)} style={{background:GRAD,border:"none",borderRadius:9,color:"#fff",padding:"9px 20px",cursor:"pointer",fontFamily:"'Poppins',sans-serif",fontSize:"0.82rem",fontWeight:700,letterSpacing:"0.04em",transition:"opacity 0.18s",boxShadow:"0 4px 16px rgba(255,106,0,0.3)"}}
+            onMouseEnter={e=>(e.currentTarget as HTMLElement).style.opacity="0.85"}
+            onMouseLeave={e=>(e.currentTarget as HTMLElement).style.opacity="1"}
+          >+ New Goal</button>
+        </div>
+      </header>
+
+      {/* Quote banner — only render client-side to avoid hydration mismatch */}
+      {mounted && quote && (
+        <div style={{background:"linear-gradient(90deg,rgba(255,106,0,0.08),rgba(255,154,60,0.04),transparent)",borderBottom:"1px solid rgba(255,106,0,0.1)",padding:"8px 24px 8px 284px",display:"flex",alignItems:"center",gap:8}}>
+          <span style={{fontSize:"0.75rem"}}>◆</span>
+          <span style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.72rem",fontStyle:"italic",color:"#aaa"}}>{quote}</span>
+        </div>
+      )}
+
+      {/* Body */}
+      <div className="goal-planner-layout" style={{display:"flex",alignItems:"flex-start",height:"calc(100vh - 65px)",overflow:"hidden"}}>
+        <LifeAreasSidebar goals={goals} filterCat={filterCat} setFilterCat={setFilterCat}/>
+        <main className="goal-planner-main" style={{flex:1,padding:"20px 24px 48px",height:"100%",overflowY:"auto"}}>
+          {filtered.length===0?(
+            <div style={{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",minHeight:"60vh",gap:16,textAlign:"center"}}>
+              <span style={{fontSize:"2rem",fontWeight:700,background:GRAD,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}}>◈</span>
+              <h2 style={{fontFamily:"'Poppins',sans-serif",fontWeight:800,fontSize:"1.3rem",color:"#fff",margin:0}}>
+                {filterCat==="All"?"No goals yet":`No ${filterCat} goals yet`}
+              </h2>
+              <p style={{fontFamily:"'Poppins',sans-serif",fontSize:"0.82rem",color:"#aaa",maxWidth:300,lineHeight:1.6}}>
+                {filterCat==="All"?"Create your first goal and break it into steps.":``}
+              </p>
+              <button onClick={()=>setShowModal(true)} style={{background:GRAD,border:"none",borderRadius:10,color:"#fff",padding:"11px 26px",cursor:"pointer",fontFamily:"'Poppins',sans-serif",fontSize:"0.88rem",fontWeight:700,transition:"opacity 0.18s",boxShadow:"0 4px 20px rgba(255,106,0,0.3)"}}
+                onMouseEnter={e=>(e.currentTarget as HTMLElement).style.opacity="0.85"}
+                onMouseLeave={e=>(e.currentTarget as HTMLElement).style.opacity="1"}
+              >+ Create Goal</button>
+            </div>
+          ):(
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(320px,100%),1fr))",gap:14}}>
+              {filtered.map(g=>(
+                <GoalCard key={g.id} goal={g} onUpdate={updateGoal} onDelete={deleteGoal} onComplete={()=>setConfetti(true)}/>
+              ))}
+            </div>
+          )}
+        </main>
+      </div>
+      {showModal&&<AddGoalModal onAdd={addGoal} onClose={()=>setShowModal(false)}/>}
+      {/* Mobile floating add button */}
+      <button className="goal-planner-add-btn" onClick={()=>setShowModal(true)} style={{display:"none",position:"fixed",bottom:16,right:16,zIndex:99,background:"linear-gradient(135deg,#FF6A00,#ff9a3c)",border:"none",borderRadius:"50px",color:"#fff",padding:"12px 20px",cursor:"pointer",fontFamily:"'Poppins',sans-serif",fontSize:"0.85rem",fontWeight:700,boxShadow:"0 4px 20px rgba(255,106,0,0.4)"}}>+ Goal</button>
     </div>
-  </Notify.Provider></Confirm.Provider></SchemeContext.Provider>;
+  );
 }
+
+const QUOTES = [
+  "A goal without a plan is just a wish.",
+  "The secret of getting ahead is getting started.",
+  "Small daily improvements lead to stunning results.",
+  "Discipline is choosing between what you want now and what you want most.",
+  "Success is the sum of small efforts repeated day in and day out.",
+  "You don't have to be great to start, but you have to start to be great.",
+  "Focus on progress, not perfection.",
+  "Your future is created by what you do today, not tomorrow.",
+  "Dream big. Start small. Act now.",
+  "The pain of discipline is far less than the pain of regret.",
+];

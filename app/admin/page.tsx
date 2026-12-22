@@ -1,6 +1,5 @@
 "use client";
 
-import { Select } from "@/components/Dropdown";
 import { useEffect, useState } from "react";
 import { fetchFeedback, type Feedback } from "@/lib/feedbackDb";
 import { DEFAULT_GATE_CS_TEMPLATE, saveGatePlannerTemplate, loadGatePlannerTemplate, type SubjectTemplate, type ChapterTemplate } from "@/lib/gatePlannerDb";
@@ -122,15 +121,8 @@ export default function AdminPage() {
   );
 
   return (
-    <div className="adminWorkspace" style={{ minHeight:"100vh", background:"#07070f", fontFamily:"'Poppins',sans-serif", padding:"0 0 60px" }}>
+    <div style={{ minHeight:"100vh", background:"#07070f", fontFamily:"'Poppins',sans-serif", padding:"0 0 60px" }}>
       <style>{`
-        @media(max-width:780px){
-          .adminWorkspace{overflow-wrap:anywhere}
-          .adminWorkspace header{position:static!important;padding:12px 64px 12px 12px!important}
-          .adminWorkspace div,.adminWorkspace header{min-width:0;flex-wrap:wrap;row-gap:8px}
-          .adminWorkspace input{min-width:0;max-width:100%}
-          .adminColumns{grid-template-columns:minmax(0,1fr)!important}
-        }
         * { scrollbar-width:thin; scrollbar-color:#FF6A00 #111; }
         *::-webkit-scrollbar { width:3px } *::-webkit-scrollbar-thumb { background:#FF6A00; border-radius:2px }
         @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
@@ -177,7 +169,7 @@ export default function AdminPage() {
           ))}
         </div>
 
-        <div className="adminColumns" style={{ display:"grid", gridTemplateColumns:"240px 1fr", gap:20, alignItems:"start" }}>
+        <div style={{ display:"grid", gridTemplateColumns:"240px 1fr", gap:20, alignItems:"start" }}>
 
           {/* LEFT sidebar — rating breakdown + feature counts */}
           <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
@@ -216,7 +208,10 @@ export default function AdminPage() {
                   <button key={f} onClick={()=>setFilter(f)} style={{ fontFamily:"'Poppins',sans-serif", fontSize:"0.65rem", fontWeight:700, padding:"5px 12px", borderRadius:100, border:"1px solid", cursor:"pointer", transition:"all 0.2s", borderColor:filter===f?"#FF6A00":"rgba(255,255,255,0.1)", background:filter===f?"rgba(255,106,0,0.12)":"transparent", color:filter===f?"#FF6A00":"rgba(255,255,255,0.3)" }}>{f}</button>
                 ))}
               </div>
-              <Select compact label="Sort feedback" value={sort} onValueChange={v=>setSort(v as typeof sort)} options={[{value:"newest",label:"Newest first"},{value:"rating",label:"Highest rating"}]}/>
+              <select value={sort} onChange={e=>setSort(e.target.value as any)} style={{ background:"rgba(255,255,255,0.05)", border:"1px solid rgba(255,255,255,0.1)", borderRadius:8, color:"rgba(255,255,255,0.6)", padding:"5px 10px", fontFamily:"'Poppins',sans-serif", fontSize:"0.7rem", outline:"none", cursor:"pointer" }}>
+                <option value="newest" style={{background:"#0f0f1c"}}>Newest first</option>
+                <option value="rating" style={{background:"#0f0f1c"}}>Highest rating</option>
+              </select>
             </div>
 
             {/* Cards */}

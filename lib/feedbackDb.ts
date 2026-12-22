@@ -20,9 +20,11 @@ export async function submitFeedback(data: {
   return { error };
 }
 
-export async function fetchFeedback(limit?:number): Promise<Feedback[]> {
-  const query=supabase.from("feedback").select("*").order("created_at",{ascending:false});
-  const {data,error}=await (limit===undefined?query:query.limit(limit));
+export async function fetchFeedback(): Promise<Feedback[]> {
+  const { data, error } = await supabase
+    .from("feedback")
+    .select("*")
+    .order("created_at", { ascending: false });
   if (error) {
     console.error("Fetch feedback error:", error.message, error.code, error.details, error.hint);
     return [];
