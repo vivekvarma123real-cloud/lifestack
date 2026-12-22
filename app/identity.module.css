@@ -1,0 +1,10 @@
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("./landing-font/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+.identity {
+  --rim:inset 0 1px 2px var(--shine,white),inset 0 -2px 5px var(--shine,#fff8),0 2px 4px #4029940a,0 14px 40px #5431b012;
+  font-family:"Plus Jakarta Sans",sans-serif;
+}

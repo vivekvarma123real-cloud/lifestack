@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import { Select } from "@/components/Dropdown";
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -145,7 +146,16 @@ export default function JobPrepPlanner({ onSwitchMode }: { onSwitchMode: () => v
   const [showAddProject, setShowAddProject] = useState(false);
   const [showAddResource, setShowAddResource] = useState(false);
 
+  const doneByDate=React.useMemo(()=>{
+    const counts=new Map<string,number>();
+    for(const task of store?.tasks??[]) {
+      if(task.status==='done')counts.set(task.date,(counts.get(task.date)??0)+1);
+    }
+    return counts;
+  },[store?.tasks]);
+
   useEffect(() => {
+    if(isProduction)return;
     const saved = localStorage.getItem('job-prep-store');
     if (saved) {
       try {
@@ -208,9 +218,9 @@ export default function JobPrepPlanner({ onSwitchMode }: { onSwitchMode: () => v
         .jp-sidebar-item.active::before { content: ''; position: absolute; left: -10px; top: 50%; transform: translateY(-50%); width: 3px; height: 24px; background: linear-gradient(180deg, var(--color-teal-light), #EC4899); border-radius: 0 3px 3px 0; }
         .jp-sidebar-item .jp-tooltip { position: absolute; left: 58px; background: rgba(15,23,42,0.95); border: 1px solid rgba(var(--color-teal-light-rgb),0.3); color: #E2E8F0; padding: 6px 12px; border-radius: 8px; font-size: 0.72rem; font-weight: 700; white-space: nowrap; pointer-events: none; opacity: 0; transform: translateX(-8px); transition: all 0.2s ease; z-index: 100; letter-spacing: 0.02em; }
         .jp-sidebar-item:hover .jp-tooltip { opacity: 1; transform: translateX(0); }
-        .jp-card { background: rgba(10,15,36,0.7); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.06); border-radius: 20px; padding: 24px; transition: all 0.3s cubic-bezier(0.4,0,0.2,1); animation: jpFadeIn 0.4s ease both; }
+        .jp-card { background: rgba(10,15,36,0.7); border: 1px solid rgba(255,255,255,0.06); border-radius: 20px; padding: 24px; transition: transform 0.3s cubic-bezier(0.4,0,0.2,1); animation: jpFadeIn 0.4s ease both; }
         .jp-card:hover { border-color: rgba(var(--color-teal-light-rgb),0.2); box-shadow: 0 8px 32px rgba(0,0,0,0.2), 0 0 0 1px rgba(var(--color-teal-light-rgb),0.05); }
-        .jp-stat-card { background: rgba(10,15,36,0.7); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.06); border-radius: 20px; padding: 24px; position: relative; overflow: hidden; transition: all 0.3s cubic-bezier(0.4,0,0.2,1); animation: jpFadeIn 0.35s ease both; }
+        .jp-stat-card { background: rgba(10,15,36,0.7); border: 1px solid rgba(255,255,255,0.06); border-radius: 20px; padding: 24px; position: relative; overflow: hidden; transition: transform 0.3s cubic-bezier(0.4,0,0.2,1); animation: jpFadeIn 0.35s ease both; }
         .jp-stat-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; border-radius: 20px 20px 0 0; }
         .jp-stat-card:hover { transform: translateY(-4px); border-color: rgba(var(--color-teal-light-rgb),0.2); box-shadow: 0 16px 48px rgba(0,0,0,0.3), 0 0 24px rgba(var(--color-teal-light-rgb),0.08); }
         .jp-input { background: rgba(15,23,42,0.8); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; color: #E2E8F0; padding: 12px 16px; font-family: var(--font); font-size: 0.88rem; width: 100%; outline: none; transition: all 0.25s ease; box-sizing: border-box; }
@@ -373,7 +383,7 @@ export default function JobPrepPlanner({ onSwitchMode }: { onSwitchMode: () => v
                   const monday = new Date(now); monday.setDate(now.getDate() - (dayOfWeek === 0 ? 6 : dayOfWeek - 1));
                   const days = Array.from({length:7},(_,i)=>{const d=new Date(monday);d.setDate(monday.getDate()+i);return d;});
                   const dayLabels = ['M','T','W','T','F','S','S'];
-                  const barData = days.map(d => { const ds = localDateString(d); return store.tasks.filter(t => t.date === ds && t.status === 'done').length; });
+                  const barData = days.map(d => { const ds = localDateString(d); return (doneByDate.get(ds)??0); });
                   const maxVal = Math.max(...barData, 1);
                   const chartH = 90; const barW = 22; const gap = 10; const totalW = 7 * barW + 6 * gap;
                   return (
@@ -389,7 +399,7 @@ export default function JobPrepPlanner({ onSwitchMode }: { onSwitchMode: () => v
                 <div className="jp-section-title" style={{marginBottom:16,fontSize:'0.95rem'}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10B981" strokeWidth="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg> Monthly Tasks</div>
                 {(() => {
                   const now = new Date(); const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-                  const monthData = Array.from({length: daysInMonth}, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth(), i + 1); return store.tasks.filter(t => t.date === localDateString(d) && t.status === 'done').length; });
+                  const monthData = Array.from({length: daysInMonth}, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth(), i + 1); return (doneByDate.get(localDateString(d))??0); });
                   const maxT = Math.max(...monthData, 1); const chartW = 220; const chartH = 80; const stepX = chartW / (daysInMonth - 1);
                   const points = monthData.map((v, i) => `${i * stepX},${chartH - (v / maxT) * chartH}`).join(' ');
                   return (
@@ -407,7 +417,7 @@ export default function JobPrepPlanner({ onSwitchMode }: { onSwitchMode: () => v
                 <div className="jp-section-title" style={{marginBottom:16,fontSize:'0.95rem'}}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Heatmap</div>
                 {(() => {
                   const today = new Date(); const cells: { date: string; count: number; col: number; row: number }[] = [];
-                  for (let i = 89; i >= 0; i--) { const d = new Date(today); d.setDate(today.getDate() - i); const ds = localDateString(d); cells.push({ date: ds, count: store.tasks.filter(t => t.date === ds && t.status === 'done').length, col: Math.floor((89 - i) / 7), row: d.getDay() === 0 ? 6 : d.getDay() - 1 }); }
+                  for (let i = 89; i >= 0; i--) { const d = new Date(today); d.setDate(today.getDate() - i); const ds = localDateString(d); cells.push({ date: ds, count: (doneByDate.get(ds)??0), col: Math.floor((89 - i) / 7), row: d.getDay() === 0 ? 6 : d.getDay() - 1 }); }
                   const cellSize = 10; const gapC = 2; const cols = Math.ceil(90 / 7) + 1;
                   return (
                     <div>
@@ -503,20 +513,9 @@ export default function JobPrepPlanner({ onSwitchMode }: { onSwitchMode: () => v
                  e.currentTarget.reset();
               }} style={{display: 'flex', flexDirection: 'column', gap: 12}}>
                 <textarea name="text" placeholder="Question text" required className="jp-input" rows={3} />
-                <select name="category" required className="jp-input">
-                  <option value="technical">Technical</option>
-                  <option value="hr">HR / Behavioral</option>
-                  <option value="company">Company Specific</option>
-                </select>
-                <select name="difficulty" required className="jp-input">
-                  <option value="Easy">Easy</option>
-                  <option value="Medium">Medium</option>
-                  <option value="Hard">Hard</option>
-                </select>
-                <select name="track" className="jp-input">
-                  <option value="">No specific track</option>
-                  {store.onboarding.tracks.map(t => <option key={t} value={t}>{t}</option>)}
-                </select>
+                <Select label="Question category" name="category" required options={[{value:"technical",label:"Technical"},{value:"hr",label:"HR / Behavioral"},{value:"company",label:"Company Specific"}]}/>
+                <Select label="Difficulty" name="difficulty" required options={["Easy","Medium","Hard"]}/>
+                <Select label="Question track" name="track" options={[{value:"",label:"No specific track"},...store.onboarding.tracks]}/>
                 <button type="submit" className="jp-btn">Add Question</button>
               </form>
             </div>
@@ -544,9 +543,7 @@ export default function JobPrepPlanner({ onSwitchMode }: { onSwitchMode: () => v
                       <div style={{position:'absolute',top:0,left:0,right:0,height:3,background:statusColor}}/>
                       <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:12}}>
                         <h3 style={{fontWeight:700,fontSize:'1.05rem'}}>{p.name}</h3>
-                        <select value={p.status} onChange={e=>updateStore(s=>({...s,projects:s.projects.map(x=>x.id===p.id?{...x,status:e.target.value as any}:x)}))} style={{background:'transparent',border:`1px solid ${statusColor}40`,borderRadius:8,color:statusColor,padding:'4px 8px',fontSize:'0.72rem',fontWeight:700,cursor:'pointer',outline:'none'}}>
-                          <option value="Not Started">Not Started</option><option value="In Progress">In Progress</option><option value="Done">Done</option>
-                        </select>
+                        <Select compact label="Project status" value={p.status} options={["Not Started","In Progress","Done"]} onValueChange={value=>updateStore(s=>({...s,projects:s.projects.map(x=>x.id===p.id?{...x,status:value as typeof p.status}:x)}))}/>
                       </div>
                       {p.description && <p style={{color:'#94A3B8',fontSize:'0.82rem',marginBottom:12,lineHeight:1.5}}>{p.description}</p>}
                       <div style={{display:'flex',flexWrap:'wrap',gap:6,marginBottom:12}}>
@@ -661,7 +658,7 @@ export default function JobPrepPlanner({ onSwitchMode }: { onSwitchMode: () => v
                 </div>
                 <div>
                   <label style={{display:'block',fontSize:'0.78rem',color:'#94A3B8',fontWeight:600,marginBottom:6}}>Complexity</label>
-                  <select name="complexity" className="jp-input"><option value="Easy">Easy</option><option value="Medium" selected>Medium</option><option value="Hard">Hard</option></select>
+                  <Select label="Complexity" name="complexity" defaultValue="Medium" options={["Easy","Medium","Hard"]}/>
                 </div>
               </div>
               <input name="demo" type="hidden" value="" />
@@ -697,11 +694,11 @@ export default function JobPrepPlanner({ onSwitchMode }: { onSwitchMode: () => v
               <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}}>
                 <div>
                   <label style={{display:'block',fontSize:'0.78rem',color:'#94A3B8',fontWeight:600,marginBottom:6}}>Type</label>
-                  <select name="type" className="jp-input"><option value="Article">Article</option><option value="Video">Video</option><option value="Course">Course</option><option value="Tool">Tool</option></select>
+                  <Select label="Resource type" name="type" options={["Article","Video","Course","Tool"]}/>
                 </div>
                 <div>
                   <label style={{display:'block',fontSize:'0.78rem',color:'#94A3B8',fontWeight:600,marginBottom:6}}>Track</label>
-                  <select name="track" className="jp-input">{store.onboarding!.tracks.map(t=><option key={t} value={t}>{t}</option>)}</select>
+                  <Select label="Resource track" name="track" options={store.onboarding!.tracks}/>
                 </div>
               </div>
               <div style={{display:'flex',gap:12,marginTop:8}}>
@@ -884,14 +881,10 @@ function WeeklyPlanner({ store, updateStore }: { store: Store; updateStore: (fn:
                   setAddingDay(null);
                 }} style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <input name="name" placeholder="Task name..." autoFocus className="jp-input" style={{ padding: '7px 10px', fontSize: '0.78rem', borderRadius: 8 }} />
-                  <select name="track" className="jp-input" style={{ padding: '6px 8px', fontSize: '0.72rem', borderRadius: 8 }}>
-                    {store.onboarding!.tracks.map(t => <option key={t} value={t}>{t}</option>)}
-                  </select>
+                  <Select compact label="Task track" name="track" options={store.onboarding!.tracks}/>
                   <div style={{ display: 'flex', gap: 4 }}>
                     <input name="dur" type="number" placeholder="min" defaultValue={30} className="jp-input" style={{ padding: '6px 8px', fontSize: '0.72rem', borderRadius: 8, width: '50%' }} />
-                    <select name="pri" className="jp-input" style={{ padding: '6px 8px', fontSize: '0.72rem', borderRadius: 8, width: '50%' }}>
-                      <option value="medium">Med</option><option value="high">High</option><option value="low">Low</option>
-                    </select>
+                    <Select compact label="Priority" name="pri" options={[{value:"medium",label:"Med"},{value:"high",label:"High"},{value:"low",label:"Low"}]}/>
                   </div>
                   <div style={{ display: 'flex', gap: 4 }}>
                     <button type="submit" style={{ flex: 1, background: '#3B82F6', color: 'white', border: 'none', borderRadius: 8, padding: '6px', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}>Add</button>

@@ -5,9 +5,10 @@ export async function loadHabits(userId: string) {
     .from("habits_store")
     .select("store")
     .eq("user_id", userId)
-    .single();
-  if (error) { console.error("loadHabits error:", error.message); return null; }
-  return data?.store ?? null;
+    .maybeSingle();
+  // Only a missing row should trigger migration from this user's local cache.
+  if (error) throw error;
+  return data ? (data.store ?? {}) : null;
 }
 
 export async function saveHabits(userId: string, store: any) {

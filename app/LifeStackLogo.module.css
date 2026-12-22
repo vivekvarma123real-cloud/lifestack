@@ -1,0 +1,60 @@
+.logo {
+  display:inline-block;
+  vertical-align:middle;
+  position:relative;
+  height:var(--logo-height,34px);
+  aspect-ratio:1704/398;
+}
+.logo[data-variant=full] {aspect-ratio:1704/490}
+
+/* The transparent source is 1812 × 490. Use the symbol in place of
+   the printed L, then show only the rightmost 1324 units ("ifeStack"). */
+.logo::before,.letters,.tagline {
+  position:absolute;
+  background-image:url("/lifestack.webp");
+  background-repeat:no-repeat;
+}
+.logo::before {
+  content:"";
+  inset:0 auto auto 0;
+  width:calc(100% * 374 / 1704);
+  aspect-ratio:374/398;
+  background-size:calc(100% * 1812 / 374) auto;
+}
+.letters {
+  top:0;
+  right:0;
+  width:calc(100% * 1324 / 1704);
+  aspect-ratio:1324/398;
+  --crop: right top / calc(100% * 1812 / 1324) auto;
+}
+.tagline {
+  bottom:0;
+  left:0;
+  width:100%;
+  aspect-ratio:1812/60;
+  --crop: left bottom / 100% auto;
+}
+.letters,.tagline {background:url("/lifestack.webp") var(--crop) no-repeat}
+:global(.dark-theme) .logo,
+:global([data-scheme=dark]) .logo {--type-color:white}
+:global([data-scheme=light]) .logo {--type-color:transparent}
+.letters::after,.tagline::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:var(--type-color,transparent);
+  mask:url("/lifestack-type.webp") var(--crop) no-repeat;
+}
+.logo[data-variant=icon] {
+  aspect-ratio:1;
+  background:url("/icons/icon-192.png") center / contain no-repeat;
+}
+.logo[data-variant=icon]::before {display:none}
+@media(max-width:480px){
+  .logo[data-compact-mobile=true] {
+    aspect-ratio:1;
+    background:url("/icons/icon-192.png") center / contain no-repeat;
+  }
+  .logo[data-compact-mobile=true]::before,.logo[data-compact-mobile=true]>* {display:none}
+}

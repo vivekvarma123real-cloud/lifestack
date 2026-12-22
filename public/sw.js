@@ -1,6 +1,10 @@
+const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(self.location.hostname);
 const CACHE_NAME = "lifestack-v1";
 const ASSETS_TO_CACHE = [
   "/choose",
+  "/lifestack.webp",
+  "/lifestack-type.webp",
+  "/icons/mark-32.png",
   "/favicon.ico",
   "/apple-touch-icon.png",
   "/icons/icon-192.png",
@@ -9,6 +13,7 @@ const ASSETS_TO_CACHE = [
 
 // Install Service Worker and cache the app shell
 self.addEventListener("install", (event) => {
+  if (isLocal) return event.waitUntil(self.skipWaiting());
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       console.log("Caching app shell...");
@@ -19,6 +24,7 @@ self.addEventListener("install", (event) => {
 
 // Activate and clean up old caches
 self.addEventListener("activate", (event) => {
+  if (isLocal) return event.waitUntil(self.clients.claim());
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
@@ -41,6 +47,9 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET" || !event.request.url.startsWith(self.location.origin)) {
     return;
   }
+
+  // Local Next.js development reuses chunk URLs across builds, including shared modules.
+  if (isLocal && requestUrl.pathname.startsWith("/_next/")) return;
 
   // Cache-first strategy for static resources (CSS, JS, Fonts, Images)
   const isStaticAsset = 
